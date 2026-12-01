@@ -29,10 +29,10 @@ export function fmtIn(n: number, code?: string, decimals = false): string {
 }
 
 /** Short form for tight spaces: ₱12.5k */
-export function fmtShort(n: number): string {
+export function fmtShort(n: number, compactFrom = 10_000): string {
   if (HIDE) return getCurrency(BASE).symbol + "•••";
   const a = Math.abs(n);
-  const s = a >= 1_000_000 ? (a / 1_000_000).toFixed(1) + "M" : a >= 10_000 ? (a / 1000).toFixed(1) + "k" : a.toLocaleString("en-PH", { maximumFractionDigits: 0 });
+  const s = a >= 1_000_000 ? (a / 1_000_000).toFixed(1) + "M" : a >= compactFrom ? (a / 1000).toFixed(1) + "k" : a.toLocaleString("en-PH", { maximumFractionDigits: 0 });
   return (n < 0 ? "−" : "") + getCurrency(BASE).symbol + s.replace(".0", "");
 }
 
