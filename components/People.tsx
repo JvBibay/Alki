@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { ChangeEvent, FormEvent, useState } from "react";
 import type { Ctx } from "@/lib/ui";
 import type { Debt } from "@/lib/types";
 import { debtLeft, debtPaid, isSettled, planOffset } from "@/lib/debts";
@@ -10,6 +10,7 @@ import { fmt, shortDate } from "@/lib/format";
 import Sheet, { Modal } from "./Sheet";
 import Icon from "./Icon";
 import Emoji from "./Emoji";
+import QrCrop from "./QrCrop";
 
 /** Round avatar: the person's emoji, else their initials, on their color. */
 export function PersonAvatar({ name, emoji, color, label, size = 44 }: { name: string; emoji?: string; color?: string; label?: string; size?: number }) {
@@ -96,6 +97,7 @@ export function PersonSheet({
   const [showSettled, setShowSettled] = useState(false);
   const [reminding, setReminding] = useState(false);
   const [offsetting, setOffsetting] = useState(false);
+  const [showQr, setShowQr] = useState(false);
   const profile = p.profile;
   const splits = k.state.splits ?? [];
   const splitTitle = (d: Debt) => splits.find((s) => s.id === d.splitId)?.title;
@@ -163,13 +165,30 @@ export function PersonSheet({
         <PersonAvatar name={p.name} emoji={profile?.emoji} color={p.color} label={p.label} size={84} />
         <h2>{p.name}</h2>
         {profile?.note && <p className="sub">{profile.note}</p>}
-        {profile?.payHandle ? (
-          <button className="payhandle" onClick={() => void copy(profile.payHandle!, "Payment details copied")}>
-            <Emoji e="💳" /> {profile.payHandle} <Icon name="copy" size={14} />
-          </button>
+        {profile?.payHandle || profile?.payNumber || profile?.payQr ? (
+          <div className="paybox">
+            <div className="eyebrow">{p.oweLeft > 0 ? "Pay them here" : "Their account"}</div>
+            {profile.payHandle && (
+              <button className="payhandle" onClick={() => void copy(profile.payHandle!, "Payment details copied")}>
+                <Emoji e="💳" /> {profile.payHandle} <Icon name="copy" size={14} />
+              </button>
+            )}
+            {profile.payNumber && (
+              <button className="payhandle" onClick={() => void copy(profile.payNumber!.replace(/[\s-]/g, ""), "Account number copied")}>
+                <b className="num">{profile.payNumber}</b>
+                {profile.payName ? <span className="paywho">· {profile.payName}</span> : null} <Icon name="copy" size={14} />
+              </button>
+            )}
+            {!profile.payNumber && profile.payName && <div className="paywho">{profile.payName}</div>}
+            {profile.payQr && (
+              <button className="payhandle" onClick={() => setShowQr(true)}>
+                <Icon name="grid" size={14} /> Show QR
+              </button>
+            )}
+          </div>
         ) : (
           <button className="link" onClick={() => setEditingProfile(true)}>
-            + Add GCash / bank details
+            + Add GCash / bank details or QR
           </button>
         )}
       </div>
@@ -240,6 +259,14 @@ export function PersonSheet({
         </>
       )}
 
+      {showQr && profile?.payQr && (
+        <Modal title={`${p.name}’s QR`} onClose={() => setShowQr(false)}>
+          <div className="form" style={{ alignItems: "center" }}>
+            <img src={profile.payQr} alt={`${p.name}'s payment QR`} style={{ width: "min(80vw, 320px)", background: "#fff", borderRadius: 16, padding: 10 }} />
+            <p className="hint">Scan this from your bank or e-wallet app. Screenshot it first if your app only scans from the gallery.</p>
+          </div>
+        </Modal>
+      )}
       {offsetting && <OffsetForm ctx={ctx} p={p} onClose={() => setOffsetting(false)} />}
       {reminding && <ReminderCard ctx={ctx} p={p} onClose={() => setReminding(false)} />}
       {editingProfile && <ProfileForm ctx={ctx} name={p.name} onClose={() => setEditingProfile(false)} onRenamed={onRenamed} />}
@@ -256,11 +283,20 @@ export function ProfileForm({ ctx, name, onClose, onRenamed }: { ctx: Ctx; name:
   const [color, setColor] = useState(existing?.color ?? defaultColor(name));
   const [payHandle, setPayHandle] = useState(existing?.payHandle ?? "");
   const [note, setNote] = useState(existing?.note ?? "");
+  const [payName, setPayName] = useState(existing?.payName ?? "");
+  const [payNumber, setPayNumber] = useState(existing?.payNumber ?? "");
+  const [payQr, setPayQr] = useState<string | undefined>(existing?.payQr);
+  const [qrFile, setQrFile] = useState<File | null>(null);
+  function onQr(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (f) setQrFile(f); // QrCrop checks the type and size
+  }
 
   function save(e: FormEvent) {
     e.preventDefault();
     if (!n.trim()) return;
-    k.savePerson({ id: existing?.id, name: n, emoji: emoji.trim() || undefined, color, payHandle: payHandle.trim() || undefined, note: note.trim() || undefined }, name);
+    k.savePerson({ id: existing?.id, name: n, emoji: emoji.trim() || undefined, color, payHandle: payHandle.trim() || undefined, payName: payName.trim() || undefined, payNumber: payNumber.trim() || undefined, payQr, note: note.trim() || undefined }, name);
     toast(`Saved ${n.trim()}`);
     onRenamed?.(n.trim());
     onClose();
@@ -286,9 +322,41 @@ export function ProfileForm({ ctx, name, onClose, onRenamed }: { ctx: Ctx; name:
           <input value={emoji} onChange={(e) => setEmoji(e.target.value)} placeholder="e.g. 🐱 or 🏀" maxLength={4} />
         </label>
         <label>
-          GCash, Maya or bank details (optional)
-          <input value={payHandle} onChange={(e) => setPayHandle(e.target.value)} placeholder="e.g. GCash 0917 123 4567" maxLength={60} />
+          Bank or e-wallet (optional)
+          <input value={payHandle} onChange={(e) => setPayHandle(e.target.value)} placeholder="e.g. GCash, BDO, Maya" maxLength={60} />
         </label>
+        <div className="formrow">
+          <label>
+            Account name
+            <input value={payName} onChange={(e) => setPayName(e.target.value.slice(0, 40))} placeholder="e.g. Joan D." maxLength={40} autoComplete="off" />
+          </label>
+          <label>
+            Account number
+            <input value={payNumber} onChange={(e) => setPayNumber(e.target.value.replace(/[^\d\s-]/g, "").slice(0, 24))} placeholder="e.g. 0917 123 4567" inputMode="numeric" autoComplete="off" />
+          </label>
+        </div>
+        <div>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>Their payment QR (optional)</div>
+          {payQr ? (
+            <div className="qrprev">
+              <img src={payQr} alt="Their payment QR" />
+              <div className="formrow" style={{ flexDirection: "column", alignItems: "stretch" }}>
+                <label className="btn ghost sm filebtn">
+                  Replace
+                  <input type="file" accept="image/*" hidden onChange={onQr} />
+                </label>
+                <button type="button" className="btn ghost sm" onClick={() => setPayQr(undefined)}>
+                  Remove
+                </button>
+              </div>
+            </div>
+          ) : (
+            <label className="btn ghost sm filebtn">
+              <Icon name="upload" size={16} /> Upload QR
+              <input type="file" accept="image/*" hidden onChange={onQr} />
+            </label>
+          )}
+        </div>
         <label>
           Note (optional)
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Officemate, pays every 15th" maxLength={60} />
@@ -311,6 +379,7 @@ export function ProfileForm({ ctx, name, onClose, onRenamed }: { ctx: Ctx; name:
         )}
         <p className="hint">Changing the name also renames their debts and split shares.</p>
       </form>
+      {qrFile && <QrCrop file={qrFile} onClose={() => setQrFile(null)} onDone={(url) => { setPayQr(url); setQrFile(null); }} />}
     </Modal>
   );
 }

@@ -160,6 +160,11 @@ export interface PersonProfile {
   color?: string;
   /** Where they can send money, e.g. "GCash 0917 123 4567". */
   payHandle?: string;
+  /** Name on their account and its number, so you can pay them back. */
+  payName?: string;
+  payNumber?: string;
+  /** Their payment QR (a cropped picture), to scan when you pay them. */
+  payQr?: string;
   note?: string;
 }
 
