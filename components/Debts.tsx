@@ -5,7 +5,7 @@ import type { Ctx } from "@/lib/ui";
 import type { Debt, Split } from "@/lib/types";
 import { debtLeft, debtTotals, equalShares, isSettled, splitSummary } from "@/lib/debts";
 import { findProfile, peopleSummary, personKey, type PersonSummary } from "@/lib/people";
-import { PersonAvatar, PersonCard, PersonSheet } from "./People";
+import { PersonAvatar, PersonCard, PersonSheet, ProfileForm } from "./People";
 import { activeAccounts, balance } from "@/lib/stats";
 import { catEmoji, catNames } from "@/lib/categories";
 import { fmt, fmtIn, getBaseCurrency, shortDate } from "@/lib/format";
@@ -45,7 +45,7 @@ export default function Debts({ ctx }: { ctx: Ctx }) {
   const [paying, setPaying] = useState<Debt | null>(null);
   const [personKeyOpen, setPersonKeyOpen] = useState<string | null>(null);
   const [settling, setSettling] = useState<PersonSummary | null>(null);
-  const [showQuiet, setShowQuiet] = useState(false);
+  const [newPerson, setNewPerson] = useState(false);
   const openPerson = personKeyOpen ? people.find((p) => p.key === personKeyOpen) : undefined;
   const byKey = new Map(people.map((p) => [p.key, p]));
   // Newest first, with fully paid bills after the ones still being collected.
@@ -121,21 +121,22 @@ export default function Debts({ ctx }: { ctx: Ctx }) {
         </>
       )}
 
-      {quiet.length > 0 && (
-        <>
-          <button className="link" style={{ marginTop: 16 }} onClick={() => setShowQuiet((v) => !v)}>
-            {showQuiet ? "Hide" : "Show"} all settled ({quiet.length})
-          </button>
-          {showQuiet && (
-            <div className="chips wrap">
-              {quiet.map((p) => (
-                <button key={p.key} className="chip pchipbtn" onClick={() => setPersonKeyOpen(p.key)}>
-                  <PersonAvatar name={p.name} emoji={p.profile?.emoji} color={p.color} label={p.label} size={22} /> {p.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </>
+      <div className="sectionhead">
+        <h2>Contacts</h2>
+        <button className="link" onClick={() => setNewPerson(true)}>
+          + Add person
+        </button>
+      </div>
+      {quiet.length > 0 ? (
+        <div className="chips wrap">
+          {quiet.map((p) => (
+            <button key={p.key} className="chip pchipbtn" onClick={() => setPersonKeyOpen(p.key)}>
+              <PersonAvatar name={p.name} emoji={p.profile?.emoji} color={p.color} label={p.label} size={22} /> {p.name}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="hint" style={{ marginTop: 0 }}>People with nothing owed right now show up here. Add someone with their GCash, bank details or QR before there’s any utang.</p>
       )}
       <p className="hint">Money you lend, borrow or pay back is logged under <Emoji e="🤝" /> Debt, so it changes your account balance but doesn’t count as income or spending. Prefer to just remember the account? Tick “Track only” on the debt and its balance is left alone.</p>
 
@@ -151,6 +152,7 @@ export default function Debts({ ctx }: { ctx: Ctx }) {
           onRenamed={(n) => setPersonKeyOpen(personKey(n))}
         />
       )}
+      {newPerson && <ProfileForm ctx={ctx} name="" onClose={() => setNewPerson(false)} onRenamed={(n) => setPersonKeyOpen(personKey(n))} />}
       {adding && <DebtForm ctx={ctx} preset={adding} onClose={() => setAdding(null)} />}
       {editing && <DebtForm ctx={ctx} debt={editing} onClose={() => setEditing(null)} />}
       {paying && <PayForm ctx={ctx} debt={paying} onClose={() => setPaying(null)} />}
