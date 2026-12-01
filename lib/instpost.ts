@@ -28,9 +28,10 @@ export interface PostPreview {
 
 /**
  * Before and after for posting a bill and paying it: the card gets this month's interest (what you owe goes up), then the
- * payment brings it down; the source account goes down by the payment. Amounts are in the card's currency; the source must share it.
+ * payment brings it down; the source account goes down by the payment. `amount` is in the card's currency. When the source is in
+ * another currency, `debit` is what leaves it, in the source's own currency (defaults to `amount`).
  */
-export function postPreview(state: State, p: Installment, amount: number, fromId?: string): PostPreview | null {
+export function postPreview(state: State, p: Installment, amount: number, fromId?: string, debit?: number): PostPreview | null {
   const card = state.accounts.find((a) => a.id === p.acc);
   if (!card) return null;
   const interest = billInterest(p);
@@ -39,7 +40,7 @@ export function postPreview(state: State, p: Installment, amount: number, fromId
   const src = fromId ? state.accounts.find((a) => a.id === fromId) : undefined;
   if (src) {
     const sb = shownBalance(state, src);
-    out.source = { acc: src, before: sb, after: r2(sb - amount) };
+    out.source = { acc: src, before: sb, after: r2(sb - (debit ?? amount)) };
   }
   return out;
 }

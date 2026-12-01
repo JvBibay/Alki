@@ -58,3 +58,18 @@ test("a 0% plan changes the card only by the payment", () => {
 test("a missing card gives no preview", () => {
   assert.equal(postPreview(make(plan()), plan({ acc: "nope" }), 100), null);
 });
+
+test("paying from an account in another currency debits what left it, while the card is credited the bill in its own currency", () => {
+  const p = plan();
+  const s = normalize({
+    accounts: [
+      { id: "c1", name: "Visa", opening: 0, kind: "credit", color: "#334155" },
+      { id: "u1", name: "USD wallet", opening: 100, kind: "ewallet", color: "#2563eb", currency: "USD" },
+    ],
+    txs: [{ id: "t1", type: "expense", amount: 12000, cat: "Shopping", note: "Phone", acc: "c1", date: 1 }],
+    installments: [p],
+  })!;
+  const r = postPreview(s, p, 1120, "u1", 20)!;
+  assert.deepEqual([r.source!.before, r.source!.after], [100, 80]); // USD
+  assert.deepEqual([r.card.before, r.card.after], [12000, 11000]); // PHP
+});

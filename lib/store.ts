@@ -680,9 +680,10 @@ export function useKwenta() {
   /**
    * Marks the next monthly bill as posted and logs that month's interest on the card. With `payFrom`, it also records
    * paying the bill: a transfer from that account to the card, so the card's balance and the account both move.
-   * `amount` overrides the computed bill when the bank billed something different.
+   * `amount` (in the card's currency) overrides the computed bill when the bank billed something different. When the paying
+   * account is in another currency, `fromAmount` is what left it, in that account's currency.
    */
-  const postInstallment = useCallback((id: string, opts?: { payFrom?: string; amount?: number; date?: number }) => {
+  const postInstallment = useCallback((id: string, opts?: { payFrom?: string; amount?: number; fromAmount?: number; date?: number }) => {
     setState((s) => {
       const p = s.installments.find((x) => x.id === id);
       if (!p || p.paid >= p.months) return s;
@@ -697,7 +698,10 @@ export function useKwenta() {
         txs.push({ id: tid, type: "expense", amount: interest, cat: "Bills", note: `Installment interest · ${p.name} (${p.paid + 1}/${p.months})`, acc: p.acc, date: Date.now() });
       }
       if (payFrom && pay > 0) {
-        txs.push(withToAmount(s, { id: uid(), type: "transfer", amount: pay, cat: "Transfer", note: `Installment payment · ${p.name} (${p.paid + 1}/${p.months})`, acc: payFrom, to: p.acc, date: opts?.date ?? Date.now() }));
+        const base = s.settings.currency || "PHP";
+        const sameCur = (s.accounts.find((a) => a.id === payFrom)?.currency || base) === (s.accounts.find((a) => a.id === p.acc)?.currency || base);
+        const out = !sameCur && opts?.fromAmount && opts.fromAmount > 0 ? opts.fromAmount : pay;
+        txs.push(withToAmount(s, { id: uid(), type: "transfer", amount: out, ...(out !== pay ? { toAmount: pay } : {}), cat: "Transfer", note: `Installment payment · ${p.name} (${p.paid + 1}/${p.months})`, acc: payFrom, to: p.acc, date: opts?.date ?? Date.now() }));
       }
       return { ...s, txs, installments: s.installments.map((x) => (x.id === id ? { ...x, paid: x.paid + 1, txIds } : x)) };
     });
