@@ -207,6 +207,10 @@ export default function Wallet({ ctx }: { ctx: Ctx }) {
           <section key={g.kind}>
             <div className="sectionhead">
               <h2>{KIND_LABEL[g.kind]}</h2>
+              <span className="accgroup-total num">
+                {g.kind === "credit" ? "Owed " : ""}
+                {fmt(g.items.filter((a) => !a.archived && !a.excludeFromTotal).reduce((t, a) => t + (g.kind === "credit" ? Math.max(0, -balanceBase(state, a)) : balanceBase(state, a)), 0))}
+              </span>
             </div>
             {view === "list" ? (
               <div className="acclist">
@@ -215,8 +219,10 @@ export default function Wallet({ ctx }: { ctx: Ctx }) {
                   const cur = a.currency || baseCurrency(state);
                   const credit = a.kind === "credit";
                   const used = Math.max(0, -b);
+                  const ci = credit ? creditInfo(state, a) : null;
+                  const pct = ci && ci.limit ? Math.min(100, (ci.used / ci.limit) * 100) : 0;
                   return (
-                    <button key={a.id} className="accrow" style={{ ["--account-color" as string]: a.color }} onClick={() => setDetailId(a.id)} aria-label={`Open ${a.name}`}>
+                    <button key={a.id} className={`accrow${credit ? " creditrow" : ""}`} style={{ ["--account-color" as string]: a.color }} onClick={() => setDetailId(a.id)} aria-label={`Open ${a.name}`}>
                       {accountCard(a) ? (
                         <CardPic art={accountCard(a)!} w={58} className="rowcard" />
                       ) : (
@@ -245,6 +251,11 @@ export default function Wallet({ ctx }: { ctx: Ctx }) {
                               : ""}
                         </small>
                       </span>
+                      {credit && ci && ci.limit > 0 && (
+                        <span className={`utilbar${pct >= 80 ? " hot" : ""}`} aria-hidden="true">
+                          <i style={{ width: `${pct}%` }} />
+                        </span>
+                      )}
                     </button>
                   );
                 })}
