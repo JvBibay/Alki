@@ -19,6 +19,32 @@ export function debtTotals(state: State) {
 }
 
 /**
+ * Cancels what two people owe each other: the smaller side is wiped out and the same amount comes off the
+ * other side, oldest first. No money moves. Returns the payments to record and the amount cancelled.
+ */
+export function planOffset(open: Debt[]) {
+  const sides = {
+    owe: open.filter((d) => d.direction === "owe").sort((a, b) => a.created - b.created),
+    owed: open.filter((d) => d.direction === "owed").sort((a, b) => a.created - b.created),
+  };
+  const left = (list: Debt[]) => list.reduce((s, d) => s + debtLeft(d), 0);
+  let amount = Math.round(Math.min(left(sides.owe), left(sides.owed)) * 100) / 100;
+  const total = amount;
+  const payments: { debtId: string; amount: number }[] = [];
+  for (const list of [sides.owe, sides.owed]) {
+    let todo = total;
+    for (const d of list) {
+      if (todo <= 0) break;
+      const take = Math.min(debtLeft(d), todo);
+      if (take > 0) payments.push({ debtId: d.id, amount: Math.round(take * 100) / 100 });
+      todo = Math.round((todo - take) * 100) / 100;
+    }
+  }
+  amount = total;
+  return { amount, payments };
+}
+
+/**
  * Splits a total into shares, to the centavo, so they always add back up to the total.
  * `people` excludes you; `includeMe` adds your own share.
  */

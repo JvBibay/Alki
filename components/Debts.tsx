@@ -525,6 +525,9 @@ function DebtForm({ ctx, debt, preset, onClose }: { ctx: Ctx; debt?: Debt; prese
                     <b className="num">{fmt(p.amount)}</b>
                     <small>{shortDate(p.date)}</small>
                   </div>
+                  {p.offset ? (
+                    <span className="hint" style={{ flex: 1, margin: 0 }}>Offset against what you owe each other</span>
+                  ) : (
                   <select
                     aria-label={`Account for the ${fmt(p.amount)} payment`}
                     value={pAcc}
@@ -541,6 +544,7 @@ function DebtForm({ ctx, debt, preset, onClose }: { ctx: Ctx; debt?: Debt; prese
                     ))}
                     <option value="">Not logged</option>
                   </select>
+                  )}
                   <button
                     type="button"
                     className="x"

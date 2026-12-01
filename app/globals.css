@@ -101,7 +101,6 @@
   --accent-soft: color-mix(in srgb, var(--accent) 18%, #0b0b0b);
   --income: #4ade80; --expense: #fb923c; --warn: #f87171; --shadow: none; color-scheme: dark;
 }
-:root[data-theme="amoled"] .accrow { background: color-mix(in srgb, var(--account-color) 60%, #050505); border-color: rgba(255, 255, 255, 0.12); }
 
 /* ---------- Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
@@ -885,12 +884,21 @@ body.privacy-hide .app, body.privacy-hide .sheet, body.privacy-hide nav { filter
 .viewtoggle button { width: 38px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); }
 .viewtoggle button[aria-pressed="true"] { background: var(--card); color: var(--accent); box-shadow: var(--shadow); }
 .acclist { display: flex; flex-direction: column; gap: 8px; }
-.accrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px 10px 10px; border-radius: 18px; color: #fff; text-align: left; box-shadow: var(--shadow); position: relative; overflow: hidden; background: var(--account-color); border: 1px solid transparent; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .accrow { background: color-mix(in srgb, var(--account-color) 60%, #0f1211); border-color: rgba(255, 255, 255, 0.12); }
-}
-:root[data-theme="dark"] .accrow { background: color-mix(in srgb, var(--account-color) 60%, #0f1211); border-color: rgba(255, 255, 255, 0.12); }
-.accrow::after { content: ""; position: absolute; right: -24px; top: -30px; width: 90px; height: 90px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); pointer-events: none; }
+/* Wallet rows: a calm surface; the account colour only tints the edge and the logo so rows stay readable in every theme. */
+.accrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px 12px 12px; border-radius: 18px; color: var(--ink); text-align: left; position: relative; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--account-color) 24%, var(--card)) 0%, var(--card) 62%); }
+.accrow::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 4px; border-radius: 0 4px 4px 0; background: var(--account-color); }
+.accrow:hover { border-color: color-mix(in srgb, var(--account-color) 55%, var(--line)); }
+.accrow .adef { background: var(--card2); color: var(--muted); }
+.accrow small { color: var(--muted); opacity: 1; }
+.accrow .dueflag { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.accrow .paidtag { color: var(--income); font-weight: 800; }
+.accrow .abadge, .accrow .rowcard { box-shadow: 0 0 0 1px var(--line); }
+.accrow.creditrow { padding-bottom: 16px; }
+.accrow .utilbar { position: absolute; left: 16px; right: 14px; bottom: 7px; height: 4px; border-radius: 99px; background: var(--track); overflow: hidden; }
+.accrow .utilbar i { display: block; height: 100%; border-radius: 99px; background: color-mix(in srgb, var(--account-color) 80%, var(--ink)); }
+.accrow .utilbar.hot i { background: var(--warn); }
+.accgroup-total { font-size: 0.85rem; font-weight: 800; color: var(--muted); }
 .accrow .main { display: flex; flex-direction: column; min-width: 0; }
 .accrow .main b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
 .accrow small { font-size: 0.74rem; opacity: 0.85; }
@@ -2002,8 +2010,8 @@ img, svg, video { max-width: 100%; }
 .wf-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wf-bars { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 3px; border-radius: 10px 10px 0 0; padding: 0 2px; }
 .wf-day.sel .wf-bars { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.wf-vals { display: flex; flex-direction: column; align-items: center; width: 100%; min-height: 2.1em; font-size: 0.62rem; line-height: 1.05; font-weight: 800; font-variant-numeric: tabular-nums; }
-.wf-vals em { font-style: normal; white-space: nowrap; min-height: 1.05em; }
+.wf-vals { display: flex; flex-direction: column; align-items: center; width: 100%; min-height: 3em; gap: 2px; font-size: 0.62rem; line-height: 1.2; font-weight: 800; font-variant-numeric: tabular-nums; }
+.wf-vals em { font-style: normal; white-space: nowrap; min-height: 1.2em; }
 .wf-vals .in { color: var(--income); }
 .wf-vals .out { color: var(--expense); }
 .wf-bars i { position: relative; }
