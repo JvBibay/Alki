@@ -22,6 +22,7 @@ import { detectIntent, namedAccount, usualAccount } from "@/lib/intents";
 import { describeIntent } from "@/lib/assistant";
 import { runReply } from "@/lib/runReply";
 import BillPay from "./BillPay";
+import InstallmentPost from "./InstallmentPost";
 import TrialBanner from "./TrialBanner";
 import StatementFix from "./StatementFix";
 import type { Account } from "@/lib/types";
@@ -52,6 +53,7 @@ export default function Home({ ctx }: { ctx: Ctx }) {
   const [allowOpen, setAllowOpen] = useState(false);
   const [snoozeOpen, setSnoozeOpen] = useState<string | null>(null);
   const [payCard, setPayCard] = useState<Account | null>(null);
+  const [postPlan, setPostPlan] = useState<string | null>(null);
   const [stmtCard, setStmtCard] = useState<Account | null>(null);
   const mood = alkiMood(state);
   // Alki's check-in: once, after a week of real use
@@ -307,16 +309,12 @@ export default function Home({ ctx }: { ctx: Ctx }) {
                   if (d.kind === "deposit") return goTab("wallet");
                   if (d.kind === "card") return setPayCard(state.accounts.find((a) => a.id === d.ref) ?? null);
                   if (d.kind === "statement") return setStmtCard(state.accounts.find((a) => a.id === d.ref) ?? null);
-                  if (d.kind === "installment") k.postInstallment(d.ref);
-                  else {
-                    const u = upcoming(state).find((x) => x.item.id === d.id.slice(2) && x.key === d.ref);
-                    if (u) setBillPay(u);
-                    return;
-                  }
-                  toast(`Logged ${d.title}`);
+                  if (d.kind === "installment") return setPostPlan(d.ref);
+                  const u = upcoming(state).find((x) => x.item.id === d.id.slice(2) && x.key === d.ref);
+                  if (u) setBillPay(u);
                 }}
               >
-                {d.kind === "card" ? "Pay" : d.kind === "statement" ? "Check" : d.kind === "debt" || d.kind === "deposit" ? "Open" : d.kind === "income" ? "Mark received" : d.kind === "installment" ? "Posted" : "Mark paid"}
+                {d.kind === "card" ? "Pay" : d.kind === "statement" ? "Check" : d.kind === "debt" || d.kind === "deposit" ? "Open" : d.kind === "income" ? "Mark received" : d.kind === "installment" ? "Post bill" : "Mark paid"}
               </button>
               {snoozeOpen === d.id && (
                 <div className="snoozerow" role="group" aria-label={`Snooze ${d.title}`}>
@@ -359,6 +357,10 @@ export default function Home({ ctx }: { ctx: Ctx }) {
 
       {billPay && <BillPay ctx={ctx} u={billPay} onClose={() => setBillPay(null)} />}
       {payCard && <PayCard ctx={ctx} card={payCard} onClose={() => setPayCard(null)} />}
+      {(() => {
+        const pp = postPlan ? (state.installments ?? []).find((x) => x.id === postPlan) : undefined;
+        return pp ? <InstallmentPost ctx={ctx} plan={pp} onClose={() => setPostPlan(null)} /> : null;
+      })()}
       {stmtCard && <StatementFix ctx={ctx} card={stmtCard} onClose={() => setStmtCard(null)} />}
 
       {recapDue && (
@@ -450,12 +452,9 @@ export default function Home({ ctx }: { ctx: Ctx }) {
               {d.daysLeft <= 7 && (
                 <button
                   className="chip"
-                  onClick={() => {
-                    k.postInstallment(d.plan.id);
-                    toast(`Posted ${d.plan.name} ${d.n}/${d.plan.months}`);
-                  }}
+                  onClick={() => setPostPlan(d.plan.id)}
                 >
-                  Posted
+                  Post bill
                 </button>
               )}
             </div>

@@ -1,0 +1,51 @@
+import { test, expect, type Page } from "@playwright/test";
+import { onboard } from "./helpers";
+
+/** A Visa owing 12,000 from a 12-month, 1%/month plan whose next bill is due today, and a GCash with 5,000. */
+async function seed(page: Page) {
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("kwenta-v2")!);
+    s.accounts.push({ id: "cc1", name: "Visa", opening: 0, kind: "credit", color: "#334155", limit: 50000 });
+    s.accounts.push({ id: "g1", name: "GCash", opening: 5000, kind: "ewallet", color: "#2563eb" });
+    s.txs.push({ id: "tcc", type: "expense", amount: 12000, cat: "Shopping", note: "Phone", acc: "cc1", date: Date.now() - 30 * 86_400_000 });
+    const d = new Date();
+    d.setMonth(d.getMonth() - 1);
+    s.installments = [{ id: "i1", acc: "cc1", name: "Phone", kind: "purchase", principal: 12000, rate: 1, months: 12, fee: 0, start: d.getTime(), paid: 0, cat: "Shopping", program: "custom", created: Date.now(), txIds: { principal: "tcc", interest: [] } }];
+    localStorage.setItem("kwenta-v2", JSON.stringify(s));
+  });
+  await page.reload();
+  await expect(page.getByText("Quick actions")).toBeVisible();
+}
+
+test("Post bill records the payment: the card owes less and the paying account goes down", async ({ page }) => {
+  await onboard(page, "100");
+  await seed(page);
+  await page.getByRole("button", { name: "Post bill" }).first().click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg.getByRole("heading", { name: "Post bill 1/12" })).toBeVisible();
+  await dlg.getByRole("radio", { name: "GCash" }).click();
+  const box = dlg.getByRole("status", { name: "What this will change" });
+  await expect(box).toContainText("From GCash");
+  await expect(box).toContainText("₱5,000");
+  await expect(box).toContainText("₱3,880"); // 5,000 - 1,120
+  await expect(box).toContainText("Visa");
+  await expect(box).toContainText("₱11,000"); // 12,000 + 120 interest - 1,120 payment
+  await page.screenshot({ path: "e2e-shots/post-bill.png" });
+  await dlg.getByRole("button", { name: /Post bill and pay ₱1,120/ }).click();
+  await expect(page.getByText(/Bill 1\/12 posted · paid ₱1,120/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Open GCash" }).first()).toContainText("₱3,880");
+  await expect(page.getByRole("button", { name: "Open Visa" }).first()).toContainText("₱11,000");
+});
+
+test("Post without recording a payment only adds the interest", async ({ page }) => {
+  await onboard(page, "100");
+  await seed(page);
+  await page.getByRole("button", { name: "Post bill" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Post without recording a payment" }).click();
+  await expect(page.getByText(/No payment recorded/)).toBeVisible();
+  await page.getByRole("button", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Open GCash" }).first()).toContainText("₱5,000");
+  await expect(page.getByRole("button", { name: "Open Visa" }).first()).toContainText("₱12,120");
+});

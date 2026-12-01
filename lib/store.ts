@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { deriveKey, isSealed, newSalt, open, seal, type Sealed } from "./crypto";
 import { unpay } from "./bills";
+import { billAmount } from "./instpost";
 import type { Account, Debt, Goal, Installment, ParsedTx, PersonProfile, Planned, Settings, Split, State, Tx } from "./types";
 import { personKey } from "./people";
 import { dueInterest, isFreq, type InterestAdded } from "./interest";
@@ -676,18 +677,27 @@ export function useKwenta() {
     [],
   );
 
-  /** Marks the next monthly bill as posted and logs that month's interest on the card. */
-  const postInstallment = useCallback((id: string) => {
+  /**
+   * Marks the next monthly bill as posted and logs that month's interest on the card. With `payFrom`, it also records
+   * paying the bill: a transfer from that account to the card, so the card's balance and the account both move.
+   * `amount` overrides the computed bill when the bank billed something different.
+   */
+  const postInstallment = useCallback((id: string, opts?: { payFrom?: string; amount?: number; date?: number }) => {
     setState((s) => {
       const p = s.installments.find((x) => x.id === id);
       if (!p || p.paid >= p.months) return s;
       const interest = Math.round(p.principal * p.rate) / 100;
       const txs = [...s.txs];
+      const payFrom = opts?.payFrom && opts.payFrom !== p.acc && s.accounts.some((a) => a.id === opts.payFrom) ? opts.payFrom : undefined;
+      const pay = opts?.amount !== undefined && opts.amount > 0 ? opts.amount : billAmount(p);
       const txIds = { ...p.txIds, interest: [...(p.txIds?.interest ?? [])] };
       if (interest > 0) {
         const tid = uid();
         txIds.interest.push(tid);
         txs.push({ id: tid, type: "expense", amount: interest, cat: "Bills", note: `Installment interest · ${p.name} (${p.paid + 1}/${p.months})`, acc: p.acc, date: Date.now() });
+      }
+      if (payFrom && pay > 0) {
+        txs.push(withToAmount(s, { id: uid(), type: "transfer", amount: pay, cat: "Transfer", note: `Installment payment · ${p.name} (${p.paid + 1}/${p.months})`, acc: payFrom, to: p.acc, date: opts?.date ?? Date.now() }));
       }
       return { ...s, txs, installments: s.installments.map((x) => (x.id === id ? { ...x, paid: x.paid + 1, txIds } : x)) };
     });
