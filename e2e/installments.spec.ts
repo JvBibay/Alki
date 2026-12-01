@@ -49,3 +49,26 @@ test("Post without recording a payment only adds the interest", async ({ page })
   await expect(page.getByRole("button", { name: "Open GCash" }).first()).toContainText("₱5,000");
   await expect(page.getByRole("button", { name: "Open Visa" }).first()).toContainText("₱12,120");
 });
+
+test("Pay a peso card's bill from a dollar account: you enter what the wallet took, and each side moves in its own currency", async ({ page }) => {
+  await onboard(page, "100");
+  await seed(page);
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("kwenta-v2")!);
+    s.accounts.push({ id: "u1", name: "Dollar wallet", opening: 100, kind: "ewallet", color: "#16a34a", currency: "USD" });
+    localStorage.setItem("kwenta-v2", JSON.stringify(s));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Post bill" }).first().click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByRole("radio", { name: "Dollar wallet" }).click();
+  await dlg.getByLabel("Amount taken from Dollar wallet in USD").fill("20");
+  const box = dlg.getByRole("status", { name: "What this will change" });
+  await expect(box).toContainText("Dollar wallet");
+  await expect(box).toContainText("80"); // 100 - 20 USD
+  await expect(box).toContainText("₱11,000"); // the card still falls by the peso bill
+  await dlg.getByRole("button", { name: /Post bill and pay ₱1,120/ }).click();
+  await page.getByRole("button", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Open Dollar wallet" }).first()).toContainText("80");
+  await expect(page.getByRole("button", { name: "Open Visa" }).first()).toContainText("₱11,000");
+});

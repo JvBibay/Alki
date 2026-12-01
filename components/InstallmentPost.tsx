@@ -6,6 +6,7 @@ import type { Installment } from "@/lib/types";
 import { activeAccounts, baseCurrency } from "@/lib/stats";
 import { billAmount, postPreview } from "@/lib/instpost";
 import { dueDate } from "@/lib/installments";
+import { convert, defaultFx, roundIn } from "@/lib/currency";
 import { fmtIn, shortDate } from "@/lib/format";
 import { Modal } from "./Sheet";
 import MoneyInput from "./MoneyInput";
@@ -21,24 +22,31 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
   const card = state.accounts.find((a) => a.id === plan.acc);
   const cur = card?.currency || baseCurrency(state);
   const n = plan.paid + 1;
-  // Only accounts in the card's currency, so the amount is the same on both sides.
-  const sources = activeAccounts(state).filter((a) => a.kind !== "credit" && a.kind !== "locked" && (a.currency || baseCurrency(state)) === cur);
+  // Any account you could pay from; one in another currency gets its own "leaves this account" amount.
+  const sources = activeAccounts(state).filter((a) => a.kind !== "credit" && a.kind !== "locked");
   const lastFrom = [...state.txs]
     .sort((a, b) => b.date - a.date)
     .find((t) => t.type === "transfer" && t.to === plan.acc && sources.some((s) => s.id === t.acc))?.acc;
   const [from, setFrom] = useState(lastFrom ?? sources.find((s) => s.id === state.defAcc)?.id ?? sources[0]?.id ?? "");
   const [amount, setAmount] = useState(String(billAmount(plan)));
   const value = parseFloat(amount) || 0;
-  const pv = postPreview(state, plan, value, from || undefined);
+  const src = sources.find((a) => a.id === from);
+  const srcCur = src?.currency || baseCurrency(state);
+  const cross = !!src && srcCur !== cur;
+  // What leaves the account: the bill converted at your saved rate, unless you typed what your wallet really took.
+  const [taken, setTaken] = useState("");
+  const suggested = cross ? roundIn(convert(value, cur, srcCur, state.fx ?? defaultFx()), srcCur) : value;
+  const debit = cross ? (taken !== "" ? parseFloat(taken) || 0 : suggested) : value;
+  const pv = postPreview(state, plan, value, from || undefined, debit);
 
   if (!card || !pv) return null;
   const low = pv.source && pv.source.after < 0;
 
   function post(e?: FormEvent) {
     e?.preventDefault();
-    if (!(value > 0) || !from) return;
-    k.postInstallment(plan.id, { payFrom: from, amount: value });
-    toast(`Bill ${n}/${plan.months} posted · paid ${fmtIn(value, cur)} from ${pv!.source?.acc.name ?? "your account"}`);
+    if (!(value > 0) || !from || !(debit > 0)) return;
+    k.postInstallment(plan.id, { payFrom: from, amount: value, fromAmount: cross ? debit : undefined });
+    toast(`Bill ${n}/${plan.months} posted · paid ${fmtIn(cross ? debit : value, cross ? srcCur : cur)} from ${pv!.source?.acc.name ?? "your account"}`);
     onClose();
   }
 
@@ -75,14 +83,26 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
             </div>
             <div className="chips wrap" role="radiogroup" aria-label="Paid from">
               {sources.map((a) => (
-                <button key={a.id} type="button" role="radio" aria-checked={from === a.id} className="chip" onClick={() => setFrom(a.id)}>
+                <button key={a.id} type="button" role="radio" aria-checked={from === a.id} className="chip" onClick={() => { setFrom(a.id); setTaken(""); }}>
                   {a.name}
                 </button>
               ))}
             </div>
           </div>
         ) : (
-          <p className="sub">You have no other account in {cur} to pay from. You can still post the bill below.</p>
+          <p className="sub">You have no account to pay from yet. You can still post the bill below.</p>
+        )}
+
+        {cross && (
+          <div>
+            <div className="eyebrow" style={{ marginBottom: 8 }}>
+              Amount taken from {src!.name} ({srcCur})
+            </div>
+            <MoneyInput value={taken !== "" ? taken : String(suggested)} onChange={setTaken} placeholder="0" currency={srcCur} aria-label={`Amount taken from ${src!.name} in ${srcCur}`} />
+            <p className="hint" style={{ marginTop: 4 }}>
+              1 {cur} ≈ {fmtIn(convert(1, cur, srcCur, state.fx ?? defaultFx()), srcCur, true)} at your saved rate. Change it to what your wallet really took.
+            </p>
+          </div>
         )}
 
         <div className="card" role="status" aria-label="What this will change" style={{ margin: 0, padding: "8px 12px" }}>
@@ -92,7 +112,7 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
                 From <b>{pv.source.acc.name}</b>
               </span>
               <span className={low ? "warnt" : undefined}>
-                {fmtIn(pv.source.before, cur)} → <b>{fmtIn(pv.source.after, cur)}</b>
+                {fmtIn(pv.source.before, srcCur)} → <b>{fmtIn(pv.source.after, srcCur)}</b>
               </span>
             </div>
           )}
@@ -111,7 +131,7 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
           )}
         </div>
 
-        <button className="btn wide" type="submit" disabled={!(value > 0) || !from}>
+        <button className="btn wide" type="submit" disabled={!(value > 0) || !from || !(debit > 0)}>
           {value > 0 && from ? `Post bill and pay ${fmtIn(value, cur)}` : "Post bill and pay"}
         </button>
         <div>
