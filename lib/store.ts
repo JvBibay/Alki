@@ -601,6 +601,11 @@ export function useKwenta() {
     setState((s) => ({ ...s, planned: [...s.planned, { ...p, id: uid(), done: [] }] }));
   }, []);
 
+  /** Edits a bill or regular income. What was already paid in past months stays as it was logged. */
+  const updatePlanned = useCallback((id: string, patch: Partial<Pick<Planned, "name" | "amount" | "day" | "cat" | "acc">>) => {
+    setState((s) => ({ ...s, planned: s.planned.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+  }, []);
+
   const removePlanned = useCallback(
     (id: string) => setState((s) => ({ ...s, planned: s.planned.filter((p) => p.id !== id) })),
     [],
@@ -733,9 +738,9 @@ export function useKwenta() {
    * Adds a debt. With an account, the money movement is logged under the "Debt" category
    * (not counted as income or spending): borrowing adds money, lending takes it out.
    */
-  const addDebt = useCallback((d: Omit<Debt, "id" | "created" | "payments" | "txId">, logNow: boolean) => {
+  const addDebt = useCallback((d: Omit<Debt, "id" | "created" | "payments" | "txId">, logNow: boolean, date?: number) => {
     setState((s) => {
-      const now = Date.now();
+      const now = date ?? Date.now();
       const debt: Debt = { ...d, id: uid(), created: now, payments: [] };
       const txs = [...s.txs];
       if (logNow && d.acc) {
@@ -760,7 +765,7 @@ export function useKwenta() {
    * Edits a debt and keeps its logged entry in sync. `acc`: an account id to log it there
    * (moves or creates the entry), "" to stop logging it (removes the entry), undefined to leave it.
    */
-  const updateDebt = useCallback((id: string, patch: Partial<Pick<Debt, "person" | "amount" | "note" | "due" | "direction" | "track">> & { acc?: string }) => {
+  const updateDebt = useCallback((id: string, patch: Partial<Pick<Debt, "person" | "amount" | "note" | "due" | "direction" | "track" | "created">> & { acc?: string }) => {
     setState((s) => {
       const old = (s.debts ?? []).find((d) => d.id === id);
       if (!old) return s;
@@ -777,7 +782,7 @@ export function useKwenta() {
         track: d.track || undefined,
       };
       if (linked && target) {
-        txs = txs.map((t) => (t.id === linked.id ? { ...t, ...fields, acc: target } : t));
+        txs = txs.map((t) => (t.id === linked.id ? { ...t, ...fields, acc: target, date: d.created } : t));
         d.acc = target;
       } else if (linked && !target) {
         txs = txs.filter((t) => t.id !== linked.id);
@@ -852,11 +857,11 @@ export function useKwenta() {
   }, []);
 
   /** Records a (partial) payment. With an account, logs it under "Debt". */
-  const payDebt = useCallback((id: string, amount: number, acc?: string, payId?: string) => {
+  const payDebt = useCallback((id: string, amount: number, acc?: string, payId?: string, date?: number) => {
     setState((s) => {
       const d = (s.debts ?? []).find((x) => x.id === id);
       if (!d || !(amount > 0)) return s;
-      const now = Date.now();
+      const now = date ?? Date.now();
       const txs = [...s.txs];
       let txId: string | undefined;
       if (acc) {
@@ -1119,6 +1124,7 @@ export function useKwenta() {
     contributeGoal,
     removeGoal,
     addPlanned,
+    updatePlanned,
     removePlanned,
     markPlannedDone,
     undoPlannedDone,

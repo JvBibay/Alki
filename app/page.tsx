@@ -69,7 +69,7 @@ function App() {
   // Encrypted auto-sync: runs only while signed in, a sync passphrase is set, and the app is unlocked.
   // Saving to the cloud is a paid feature (admins are exempt); everything else works for free.
   const access = useAccess();
-  useAutoSync(k.state, k.ready && !k.locked && access.active);
+  useAutoSync(k.state, k.ready && !k.locked && access.active, k.replaceAll);
   // Push reminders (only if turned on for this device): keeps the server's wake-up times current.
   usePushSync(k.state, k.ready && !k.locked);
   // Inside the Android app, the phone itself shows the reminders: keep what is scheduled there current.

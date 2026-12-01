@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { catColor, catEmoji, catNames } from "@/lib/categories";
 import type { Ctx, PlanTab } from "@/lib/ui";
+import type { Planned } from "@/lib/types";
 import { accCurrency, monthKey, monthRange, sumRange, toBase, upcoming, type UpcomingItem } from "@/lib/stats";
 import { billMatch, paidAmount } from "@/lib/bills";
 import BillPay from "./BillPay";
@@ -216,6 +217,7 @@ function Upcoming({ ctx }: { ctx: Ctx }) {
   const { k, toast } = ctx;
   const { state } = k;
   const [adding, setAdding] = useState<PlannedDraft | null>(null);
+  const [editing, setEditing] = useState<Planned | null>(null);
   const [paying, setPaying] = useState<UpcomingItem | null>(null);
   const list = upcoming(state);
   const now = new Date();
@@ -272,8 +274,8 @@ function Upcoming({ ctx }: { ctx: Ctx }) {
       <button className="chip" onClick={() => pay(u)} aria-label={`${u.item.type === "income" ? "Mark received" : "Mark paid"}: ${u.item.name}`}>
         {u.item.type === "income" ? "Mark received" : "Mark paid"}
       </button>
-      <button className="x" aria-label={`Delete ${u.item.name}`} onClick={() => k.removePlanned(u.item.id)}>
-        <Icon name="trash" size={18} />
+      <button className="x" aria-label={`Edit ${u.item.name}`} onClick={() => setEditing(u.item)}>
+        <Icon name="edit" size={18} />
       </button>
     </div>
     );
@@ -363,6 +365,9 @@ function Upcoming({ ctx }: { ctx: Ctx }) {
                   </div>
                 </div>
                 <div className="amt num">{fmtIn(paidAmount(p, thisKey), accCurrency(state, p.acc))}</div>
+                <button className="x" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>
+                  <Icon name="edit" size={18} />
+                </button>
                 <button className="chip" onClick={() => unpaid(p)} aria-label={`Paid${p.paid?.[thisKey] ? " " + shortDate(p.paid[thisKey].date) : ""}. Tap to undo: ${p.name}`} title="Tap to undo">
                   <Icon name="check" size={14} stroke={2.6} /> Paid{p.paid?.[thisKey] ? ` ${shortDate(p.paid[thisKey].date)}` : ""}
                 </button>
@@ -386,27 +391,36 @@ function Upcoming({ ctx }: { ctx: Ctx }) {
       )}
 
       {adding && <PlannedForm ctx={ctx} draft={adding} onClose={() => setAdding(null)} />}
+      {editing && <PlannedForm ctx={ctx} draft={{ type: editing.type }} editing={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-function PlannedForm({ ctx, draft, onClose }: { ctx: Ctx; draft: PlannedDraft; onClose: () => void }) {
+function PlannedForm({ ctx, draft, editing, onClose }: { ctx: Ctx; draft: PlannedDraft; editing?: Planned; onClose: () => void }) {
   const { k, toast } = ctx;
   const { state } = k;
-  const [type, setType] = useState<"expense" | "income">(draft.type);
-  const [name, setName] = useState(draft.name ?? "");
-  const [amount, setAmount] = useState("");
-  const [day, setDay] = useState(String(new Date().getDate()));
-  const [cat, setCat] = useState(draft.cat ?? "Bills");
-  const [acc, setAcc] = useState(state.defAcc);
+  const [type, setType] = useState<"expense" | "income">(editing?.type ?? draft.type);
+  const [name, setName] = useState(editing?.name ?? draft.name ?? "");
+  const [amount, setAmount] = useState(editing ? String(editing.amount) : "");
+  const [day, setDay] = useState(String(editing?.day ?? new Date().getDate()));
+  const [cat, setCat] = useState(editing?.cat ?? draft.cat ?? "Bills");
+  const [acc, setAcc] = useState(editing?.acc ?? state.defAcc);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const noun = type === "income" ? "income" : "bill";
 
   function save(e: FormEvent) {
     e.preventDefault();
     const a = parseFloat(amount);
     const d = Math.min(31, Math.max(1, parseInt(day) || 1));
     if (!name.trim() || !a) return;
-    k.addPlanned({ name: name.trim(), type, amount: a, day: d, cat: type === "income" ? "Income" : cat, acc });
-    toast(`Added ${name.trim()}`);
+    const fields = { name: name.trim(), amount: a, day: d, cat: type === "income" ? "Income" : cat, acc };
+    if (editing) {
+      k.updatePlanned(editing.id, fields);
+      toast(`Saved ${name.trim()}`);
+    } else {
+      k.addPlanned({ ...fields, type });
+      toast(`Added ${name.trim()}`);
+    }
     onClose();
   }
 
@@ -422,32 +436,49 @@ function PlannedForm({ ctx, draft, onClose }: { ctx: Ctx; draft: PlannedDraft; o
   }
 
   return (
-    <Modal title={type === "income" ? "Regular income" : "Monthly bill"} onClose={onClose}>
+    <Modal title={editing ? `Edit ${noun}` : type === "income" ? "Regular income" : "Monthly bill"} onClose={onClose}>
       <form className="form" onSubmit={save}>
-        <div className="seg" role="tablist">
-          {(["expense", "income"] as const).map((t) => (
-            <button type="button" key={t} role="tab" aria-selected={type === t} onClick={() => setType(t)}>
-              {t === "expense" ? "Bill" : "Income (salary)"}
-            </button>
-          ))}
-        </div>
+        {!editing && (
+          <div className="seg" role="tablist">
+            {(["expense", "income"] as const).map((t) => (
+              <button type="button" key={t} role="tab" aria-selected={type === t} onClick={() => setType(t)}>
+                {t === "expense" ? "Bill" : "Income (salary)"}
+              </button>
+            ))}
+          </div>
+        )}
+        <label>
+          {type === "income" ? "Usual amount (an estimate)" : "Amount to pay each month"}
+          <MoneyInput value={amount} onChange={setAmount} placeholder="0" required currency={accCurrency(state, acc)} autoFocus={!!editing} style={{ fontSize: "1.4rem", fontWeight: 800 }} />
+        </label>
         <label>
           Name
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={type === "income" ? "Salary" : "Internet"} required autoFocus />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={type === "income" ? "Salary" : "Internet"} required autoFocus={!editing} />
         </label>
         {type === "expense" && /\+|&|\band\b/i.test(name) && name.split(/\s*(?:\+|&|\band\b)\s*/i).filter(Boolean).length > 1 && (
           <p className="hint" role="status" style={{ margin: "-4px 2px 0" }}>
             Tip: add each service as its own bill (like Netflix and Spotify), so a price change or a cancellation only touches that one.
           </p>
         )}
+        {type === "income" && (
+          <p className="hint" style={{ margin: "-4px 2px 0" }}>
+            Pay is different every month? Enter a typical or lower amount. It's only used for the forecast and reminders. When payday comes, tap Mark received and type what you really got.
+          </p>
+        )}
         <div className="formrow">
-          <label>
-            Amount
-            <MoneyInput value={amount} onChange={setAmount} placeholder="0" required currency={accCurrency(state, acc)} />
-          </label>
           <label>
             {type === "income" ? "Payday (day of month)" : "Due day (day of month)"}
             <input type="number" inputMode="numeric" min={1} max={31} value={day} onChange={(e) => setDay(e.target.value)} required />
+          </label>
+          <label>
+            {type === "income" ? "Paid into" : "Paid from"}
+            <select value={acc} onChange={(e) => setAcc(e.target.value)}>
+              {state.accounts.filter((a) => !a.archived || a.id === acc).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
         {type === "expense" && (
@@ -460,19 +491,25 @@ function PlannedForm({ ctx, draft, onClose }: { ctx: Ctx; draft: PlannedDraft; o
             </select>
           </label>
         )}
-        <label>
-          Account
-          <select value={acc} onChange={(e) => setAcc(e.target.value)}>
-            {state.accounts.filter((a) => !a.archived || a.id === acc).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {editing && <p className="hint" style={{ margin: "0 2px" }}>Changes apply from now on. Months you already marked paid keep what was logged.</p>}
         <button className="btn" type="submit">
-          Save
+          {editing ? "Save changes" : "Save"}
         </button>
+        {editing && (
+          <button
+            className="btn ghost"
+            type="button"
+            style={confirmDelete ? { color: "var(--expense)" } : undefined}
+            onClick={() => {
+              if (!confirmDelete) return setConfirmDelete(true);
+              k.removePlanned(editing.id);
+              toast(`Deleted ${editing.name}`);
+              onClose();
+            }}
+          >
+            <Icon name="trash" size={18} /> {confirmDelete ? `Tap again to delete this ${noun}` : `Delete ${noun}`}
+          </button>
+        )}
       </form>
     </Modal>
   );
