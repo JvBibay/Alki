@@ -7,6 +7,7 @@ import type { Planned } from "@/lib/types";
 import { accCurrency, monthKey, monthRange, sumRange, toBase, upcoming, type UpcomingItem } from "@/lib/stats";
 import { billMatch, paidAmount } from "@/lib/bills";
 import BillPay from "./BillPay";
+import BillCalendar from "./BillCalendar";
 import { accountName, fmt, fmtIn, shortDate } from "@/lib/format";
 import { Modal } from "./Sheet";
 import PlanTabs from "./PlanTabs";
@@ -323,6 +324,8 @@ function Upcoming({ ctx }: { ctx: Ctx }) {
           </div>
         </div>
       )}
+
+      <BillCalendar ctx={ctx} />
 
       {paying && <BillPay ctx={ctx} u={paying} onClose={() => setPaying(null)} />}
 

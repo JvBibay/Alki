@@ -10,6 +10,7 @@ import { Modal } from "./Sheet";
 import BankLogo from "./BankLogo";
 import CardPic from "./CardPic";
 import MoneyInput from "./MoneyInput";
+import PayoffPlanner from "./PayoffPlanner";
 import Icon from "./Icon";
 import { accountCard } from "@/lib/cardart";
 
@@ -226,6 +227,7 @@ export default function PayCard({ ctx, card, onClose }: { ctx: Ctx; card: Accoun
             </p>
           </div>
         )}
+        {o.used > 0 && <PayoffPlanner owed={o.used} cur={cur} suggested={c?.minDue ?? 0} />}
         <p className="hint">Paying the full statement balance avoids interest (up to 3% a month). The minimum avoids late fees but interest still applies. Check your bank’s statement for exact amounts.</p>
       </form>
     </Modal>

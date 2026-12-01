@@ -2039,3 +2039,31 @@ img, svg, video { max-width: 100%; }
 .bs-fade.bottom { bottom: 0; }
 .bs-fade.top { top: 0; }
 .bs-strip { max-width: none; }
+
+/* ---------- Bill calendar (Plan → Cash flow) ---------- */
+.billcal { padding: 12px 14px 14px; margin-top: 12px; }
+.calhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.calwd { text-align: center; font-size: 0.7rem; font-weight: 700; color: var(--muted); padding-bottom: 2px; }
+.calday { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 44px; border-radius: 12px; background: transparent; color: var(--ink); font-weight: 600; font-size: 0.86rem; border: 1.5px solid transparent; }
+.calday.today { border-color: var(--accent); }
+.calday.sel { background: var(--accent-soft); }
+.caldots { display: flex; gap: 3px; height: 6px; }
+.callegend i, .caldots i, .calev > i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.d-bill { background: var(--expense) !important; }
+.d-income { background: var(--income) !important; }
+.d-installment { background: var(--mango) !important; }
+.d-card { background: var(--accent) !important; }
+.d-debt { background: var(--muted) !important; }
+.caldots i.done { opacity: 0.35; }
+.callegend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: 0.74rem; color: var(--muted); }
+.callegend span { display: inline-flex; align-items: center; gap: 5px; }
+.calpick { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.calev { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.calev > i { width: 9px; height: 9px; flex: none; }
+.calname { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 700; overflow-wrap: anywhere; }
+.calname small { color: var(--muted); font-weight: 500; font-size: 0.76rem; }
+.calsum { margin-top: 8px; }
+.calsum small { display: block; font-size: 0.72rem; }
+.payoff { margin-top: 4px; }
+.payoffgoals { display: flex; flex-wrap: wrap; gap: 8px; }
