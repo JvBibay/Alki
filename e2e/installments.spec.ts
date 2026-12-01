@@ -72,3 +72,34 @@ test("Pay a peso card's bill from a dollar account: you enter what the wallet to
   await expect(page.getByRole("button", { name: "Open Dollar wallet" }).first()).toContainText("80");
   await expect(page.getByRole("button", { name: "Open Visa" }).first()).toContainText("₱11,000");
 });
+
+test("Pay a bill with another credit card: that card owes more, this one owes less, and going over its limit is flagged", async ({ page }) => {
+  await onboard(page, "100");
+  await seed(page);
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("kwenta-v2")!);
+    s.accounts.push({ id: "cc2", name: "Mastercard", opening: 0, kind: "credit", color: "#b91c1c", limit: 5000 });
+    s.txs.push({ id: "t2", type: "expense", amount: 3000, cat: "Food", note: "Groceries", acc: "cc2", date: Date.now() - 86_400_000 });
+    localStorage.setItem("kwenta-v2", JSON.stringify(s));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Post bill" }).first().click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg.getByRole("radio", { name: /^Visa/ })).toHaveCount(0); // the card being paid isn't offered
+  await dlg.getByRole("radio", { name: "Mastercard (card)" }).click();
+  const box = dlg.getByRole("status", { name: "What this will change" });
+  await expect(box).toContainText("Charged to Mastercard");
+  await expect(box).toContainText("₱3,000");
+  await expect(box).toContainText("₱4,120"); // owes 1,120 more
+  await expect(box).toContainText("₱11,000"); // Visa owes 1,120 less (+120 interest)
+  await expect(box).not.toContainText("limit");
+  await dlg.getByPlaceholder("0").first().fill("3000"); // more than the 2,000 left on the limit
+  await expect(box).toContainText("more than Mastercard has left on its limit");
+  await dlg.getByPlaceholder("0").first().fill("1120");
+  await expect(box).not.toContainText("limit");
+  await page.screenshot({ path: "e2e-shots/post-bill-card.png" });
+  await dlg.getByRole("button", { name: /Post bill and pay ₱1,120/ }).click();
+  await page.getByRole("button", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Open Mastercard" }).first()).toContainText("₱4,120");
+  await expect(page.getByRole("button", { name: "Open Visa" }).first()).toContainText("₱11,000");
+});
