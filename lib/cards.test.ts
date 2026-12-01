@@ -140,3 +140,29 @@ test("amount owed at start isn't billed until the next cut-off; bank figure over
   assert.equal(cardCycle(s, s.accounts[0], at(11, 28))!.statementBalance, 2500);
   assert.equal(cardCycle(s, s.accounts[0], now)!.statementBalance, 0);
 });
+
+test("offset: paying a Dec 15 SPayLater bill with Atome (statement 24th, due 4th) is billed Dec 24 and due Jan 4", async () => {
+  const { statementForCharge, cardCycle } = await import("./cards");
+  const { normalize } = await import("./store");
+  const atome = { id: "at", name: "Atome", opening: 0, kind: "credit" as const, color: "#111", statementDay: 24, dueDay: 4 };
+  const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime();
+  const ymd = (ts: number) => new Date(ts).toLocaleDateString("en-CA");
+  const dec15 = statementForCharge(atome, at(2026, 12, 15))!;
+  assert.equal(ymd(dec15.statementDate), "2026-12-24");
+  assert.equal(ymd(dec15.dueDate), "2027-01-04");
+  assert.equal(ymd(statementForCharge(atome, at(2026, 12, 24))!.statementDate), "2026-12-24"); // on the cut-off day: still this statement
+  const late = statementForCharge(atome, at(2026, 12, 25))!; // a day late: next statement
+  assert.equal(ymd(late.statementDate), "2027-01-24");
+  assert.equal(ymd(late.dueDate), "2027-02-04");
+  assert.equal(statementForCharge({ ...atome, dueDay: undefined }, at(2026, 12, 15)), null);
+
+  // The same charge, as the app records it, shows up on that statement and is not due until Jan 4.
+  const s = normalize({
+    accounts: [atome, { id: "sp", name: "SPayLater", opening: 0, kind: "credit", color: "#e11", statementDay: 1, dueDay: 15 }],
+    txs: [{ id: "x", type: "transfer", amount: 1120, cat: "Transfer", note: "Installment payment", acc: "at", to: "sp", date: at(2026, 12, 15) }],
+  })!;
+  const c = cardCycle(s, s.accounts[0], at(2026, 12, 26))!;
+  assert.equal(c.statementBalance, 1120);
+  assert.equal(ymd(c.dueDate), "2027-01-04");
+  assert.ok(c.daysLeft > 0, "not overdue or due before Jan 4");
+});
