@@ -1229,6 +1229,9 @@ body.privacy-hide .app, body.privacy-hide .sheet, body.privacy-hide nav { filter
 .phero h2 { margin: 8px 0 0; font-size: 1.4rem; font-weight: 900; }
 .payhandle { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 6px 12px; border-radius: 99px; background: var(--card); box-shadow: var(--shadow); font-weight: 700; font-size: 0.86rem; color: var(--ink); }
 .payhandle svg { color: var(--muted); }
+.paybox { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 6px; }
+.paybox .eyebrow { margin: 0; }
+.paywho { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
 
 .pbalance { padding: 16px !important; text-align: center; }
 .pbalance .pbig { display: block; font-size: 2.2rem; font-weight: 900; letter-spacing: -0.02em; margin: 2px 0 8px; }
