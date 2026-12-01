@@ -168,3 +168,19 @@ export function payOptions(state: State, a: Account) {
   const minLeft = cycle ? Math.max(0, r2(cycle.minDue - cycle.paidSince)) : 0;
   return { cycle, used, left, minLeft, suggested: left > 0 ? left : used };
 }
+
+/**
+ * Which statement a charge made at `ts` lands on, and when that statement is due. A charge on the statement day still
+ * counts for that statement; the day after goes on the next one. Null when the card has no statement and due day set.
+ */
+export function statementForCharge(a: Account, ts: number): { statementDate: number; dueDate: number } | null {
+  if (!hasCycle(a)) return null;
+  const S = a.statementDay!;
+  const D = a.dueDay!;
+  const d = new Date(startOfDay(ts));
+  let st = clampDay(d.getFullYear(), d.getMonth(), S);
+  if (startOfDay(st.getTime()) < d.getTime()) st = clampDay(d.getFullYear(), d.getMonth() + 1, S);
+  let due = clampDay(st.getFullYear(), st.getMonth(), D);
+  if (due.getTime() <= st.getTime()) due = clampDay(st.getFullYear(), st.getMonth() + 1, D);
+  return { statementDate: st.getTime(), dueDate: due.getTime() };
+}

@@ -6,7 +6,7 @@ import type { Installment } from "@/lib/types";
 import { activeAccounts, baseCurrency } from "@/lib/stats";
 import { billAmount, postPreview } from "@/lib/instpost";
 import { dueDate } from "@/lib/installments";
-import { creditInfo } from "@/lib/cards";
+import { creditInfo, statementForCharge } from "@/lib/cards";
 import { convert, defaultFx, roundIn } from "@/lib/currency";
 import { fmtIn, shortDate } from "@/lib/format";
 import { Modal } from "./Sheet";
@@ -42,17 +42,27 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
   const suggested = cross ? roundIn(convert(value, cur, srcCur, state.fx ?? defaultFx()), srcCur) : value;
   const debit = cross ? (taken !== "" ? parseFloat(taken) || 0 : suggested) : value;
   const pv = postPreview(state, plan, value, from || undefined, debit);
+  // When you paid it: it decides which statement a card payment lands on (a day after the cut-off goes on the next one).
+  const todayStr = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  const [day, setDay] = useState(todayStr);
+  const when = (() => {
+    const [y, m, d] = (day || todayStr).split("-").map(Number);
+    const now = new Date();
+    return new Date(y, m - 1, d, now.getHours(), now.getMinutes()).getTime();
+  })();
 
   if (!card || !pv) return null;
   const onCard = pv.source?.acc.kind === "credit";
   const low = !!pv.source && !onCard && pv.source.after < 0;
   const room = pv.source && onCard ? creditInfo(state, pv.source.acc) : null;
   const overLimit = !!room && room.limit > 0 && debit > room.available + 0.005;
+  const stmt = onCard && src ? statementForCharge(src, when) : null;
+  const short = (ts: number) => new Date(ts).toLocaleDateString("en-PH", { month: "short", day: "numeric" });
 
   function post(e?: FormEvent) {
     e?.preventDefault();
     if (!(value > 0) || !from || !(debit > 0)) return;
-    k.postInstallment(plan.id, { payFrom: from, amount: value, fromAmount: cross ? debit : undefined });
+    k.postInstallment(plan.id, { payFrom: from, amount: value, fromAmount: cross ? debit : undefined, date: when });
     toast(`Bill ${n}/${plan.months} posted · paid ${fmtIn(cross ? debit : value, cross ? srcCur : cur)} from ${pv!.source?.acc.name ?? "your account"}`);
     onClose();
   }
@@ -113,6 +123,13 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
           </div>
         )}
 
+        <label>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>
+            Date paid
+          </div>
+          <input type="date" value={day} max={todayStr} required onChange={(e) => setDay(e.target.value)} />
+        </label>
+
         <div className="card" role="status" aria-label="What this will change" style={{ margin: 0, padding: "8px 12px" }}>
           {pv.source && (
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: "0.86rem", padding: "3px 0" }}>
@@ -136,6 +153,11 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
           {low && (
             <p className="warnt" style={{ margin: "4px 0 0", fontSize: "0.82rem" }}>
               This takes {pv.source!.acc.name} below zero. Check you picked the account you really paid from.
+            </p>
+          )}
+          {stmt && (
+            <p className="sub" style={{ margin: "4px 0 0" }}>
+              On {pv.source!.acc.name}’s {short(stmt.statementDate)} statement, due <b>{short(stmt.dueDate)}</b>. Nothing leaves your accounts until then.
             </p>
           )}
           {overLimit && room && (

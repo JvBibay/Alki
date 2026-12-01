@@ -78,7 +78,7 @@ test("Pay a bill with another credit card: that card owes more, this one owes le
   await seed(page);
   await page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem("kwenta-v2")!);
-    s.accounts.push({ id: "cc2", name: "Mastercard", opening: 0, kind: "credit", color: "#b91c1c", limit: 5000 });
+    s.accounts.push({ id: "cc2", name: "Mastercard", opening: 0, kind: "credit", color: "#b91c1c", limit: 5000, statementDay: 24, dueDay: 4 });
     s.txs.push({ id: "t2", type: "expense", amount: 3000, cat: "Food", note: "Groceries", acc: "cc2", date: Date.now() - 86_400_000 });
     localStorage.setItem("kwenta-v2", JSON.stringify(s));
   });
@@ -93,6 +93,10 @@ test("Pay a bill with another credit card: that card owes more, this one owes le
   await expect(box).toContainText("₱4,120"); // owes 1,120 more
   await expect(box).toContainText("₱11,000"); // Visa owes 1,120 less (+120 interest)
   await expect(box).not.toContainText("limit");
+  // The offset: it goes on the card's next statement and nothing leaves your accounts until that is due.
+  await expect(box).toContainText(/On Mastercard.s [A-Za-z]+ [0-9]+ statement, due [A-Za-z]+ [0-9]+/);
+  await expect(box).toContainText("Nothing leaves your accounts until then");
+  await expect(dlg.getByLabel("Date paid")).toBeVisible();
   await dlg.getByPlaceholder("0").first().fill("3000"); // more than the 2,000 left on the limit
   await expect(box).toContainText("more than Mastercard has left on its limit");
   await dlg.getByPlaceholder("0").first().fill("1120");
