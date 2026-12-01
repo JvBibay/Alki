@@ -27,6 +27,9 @@ const fromInput = (v: string) => {
   return new Date(y, m - 1, d, 12).getTime();
 };
 
+/** The chosen day as a timestamp: today keeps the current time, any other day is noon. */
+const dayStamp = (v: string) => (v === toInput(Date.now()) ? Date.now() : fromInput(v) ?? Date.now());
+
 /** Plan → Debts: people you share money with, their balances, and split bills. */
 export default function Debts({ ctx }: { ctx: Ctx }) {
   const { k } = ctx;
@@ -161,12 +164,15 @@ export default function Debts({ ctx }: { ctx: Ctx }) {
 function SettleForm({ ctx, p, onClose }: { ctx: Ctx; p: PersonSummary; onClose: () => void }) {
   const { k, toast } = ctx;
   const [acc, setAcc] = useState(k.state.defAcc);
+  const [when, setWhen] = useState(toInput(Date.now()));
+  const earliest = toInput(Math.max(...p.open.map((d) => d.created)));
 
   function save(e: FormEvent) {
     e.preventDefault();
+    const at = dayStamp(when);
     for (const d of p.open) {
       const left = debtLeft(d);
-      if (left > 0) k.payDebt(d.id, left, acc || undefined);
+      if (left > 0) k.payDebt(d.id, left, acc || undefined, undefined, at);
     }
     toast(`All settled with ${p.name} 🎉`);
     onClose();
@@ -190,6 +196,10 @@ function SettleForm({ ctx, p, onClose }: { ctx: Ctx; p: PersonSummary; onClose: 
           </div>
         </div>
         <AccountSelect ctx={ctx} value={acc} onChange={setAcc} label={p.net >= 0 ? "Received in" : "Paid from"} />
+        <label>
+          Date settled
+          <input type="date" value={when} max={toInput(Date.now())} min={earliest} onChange={(e) => setWhen(e.target.value)} required />
+        </label>
         <button className="btn" type="submit">
           <Icon name="check" size={18} /> Mark {p.open.length} item{p.open.length === 1 ? "" : "s"} paid
         </button>
@@ -366,6 +376,8 @@ function DebtForm({ ctx, debt, preset, onClose }: { ctx: Ctx; debt?: Debt; prese
   const [amount, setAmount] = useState(debt ? String(debt.amount) : "");
   const [note, setNote] = useState(debt?.note ?? "");
   const [due, setDue] = useState(toInput(debt?.due));
+  // When the money was lent or borrowed (the day it happened, not the pay-back day).
+  const [when, setWhen] = useState(toInput(debt?.created ?? Date.now()));
   const linkedAcc = debt ? (debt.txId ? k.state.txs.find((t) => t.id === debt.txId)?.acc ?? "" : debt.splitId ? debt.acc ?? "" : "") : direction === "owe" ? "" : k.state.defAcc;
   const [acc, setAcc] = useState(linkedAcc);
   const [track, setTrack] = useState(!!debt?.track);
@@ -377,10 +389,11 @@ function DebtForm({ ctx, debt, preset, onClose }: { ctx: Ctx; debt?: Debt; prese
     const a = parseFloat(amount);
     if (!person.trim() || !a) return;
     if (debt) {
-      k.updateDebt(debt.id, { person: person.trim(), amount: a, note: note.trim(), due: fromInput(due), direction, ...(debt.splitId ? {} : { acc, track }) });
+      const created = debt.splitId || when === toInput(debt.created) ? {} : { created: dayStamp(when) }; // untouched date keeps its time
+      k.updateDebt(debt.id, { person: person.trim(), amount: a, note: note.trim(), due: fromInput(due), direction, ...created, ...(debt.splitId ? {} : { acc, track }) });
       toast("Debt updated");
     } else {
-      k.addDebt({ person: person.trim(), direction, amount: a, note: note.trim(), due: fromInput(due), acc: acc || undefined, track: acc && track ? true : undefined }, !!acc);
+      k.addDebt({ person: person.trim(), direction, amount: a, note: note.trim(), due: fromInput(due), acc: acc || undefined, track: acc && track ? true : undefined }, !!acc, dayStamp(when));
       toast(direction === "owe" ? `Noted: you owe ${person.trim()} ${fmt(a)}` : `Noted: ${person.trim()} owes you ${fmt(a)}`);
     }
     onClose();
@@ -444,6 +457,12 @@ function DebtForm({ ctx, debt, preset, onClose }: { ctx: Ctx; debt?: Debt; prese
           What for? (optional)
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Grab ride, concert ticket" maxLength={60} />
         </label>
+        {!debt?.splitId && (
+          <label>
+            {direction === "owe" ? "Date you borrowed it" : "Date you lent it"}
+            <input type="date" value={when} max={toInput(Date.now())} onChange={(e) => setWhen(e.target.value)} required />
+          </label>
+        )}
         <label>
           Pay back by (optional)
           <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
@@ -552,12 +571,13 @@ function PayForm({ ctx, debt, onClose }: { ctx: Ctx; debt: Debt; onClose: () => 
   const left = debtLeft(debt);
   const [amount, setAmount] = useState(String(left));
   const [acc, setAcc] = useState(debt.acc && k.state.accounts.some((a) => a.id === debt.acc && !a.archived) ? debt.acc : k.state.defAcc);
+  const [when, setWhen] = useState(toInput(Date.now()));
 
   function save(e: FormEvent) {
     e.preventDefault();
     const a = Math.min(left, parseFloat(amount) || 0);
     if (!a) return;
-    k.payDebt(debt.id, a, acc || undefined);
+    k.payDebt(debt.id, a, acc || undefined, undefined, dayStamp(when));
     toast(a >= left ? `${debt.direction === "owe" ? `Paid ${debt.person} in full` : `${debt.person} paid in full`} 🎉` : `Recorded ${fmt(a)}; ${fmt(left - a)} left`);
     onClose();
   }
@@ -581,6 +601,10 @@ function PayForm({ ctx, debt, onClose }: { ctx: Ctx; debt: Debt; onClose: () => 
           </button>
         </div>
         <AccountSelect ctx={ctx} value={acc} onChange={setAcc} label={debt.direction === "owe" ? "Paid from" : "Received in"} />
+        <label>
+          {debt.direction === "owe" ? "Date you paid" : "Date they paid"}
+          <input type="date" value={when} max={toInput(Date.now())} min={toInput(debt.created)} onChange={(e) => setWhen(e.target.value)} required />
+        </label>
         <button className="btn" type="submit">
           Record payment
         </button>

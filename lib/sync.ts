@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { State } from "./types";
-import { ConflictError, currentUserId, pushSnapshot } from "./cloud";
+import { ConflictError, currentUserId, pullSnapshot, pushSnapshot, snapshotTime } from "./cloud";
 import { getSupabase } from "./supabase";
 
 /* ---------- Sync passphrase: kept for this browser session only ---------- */
@@ -126,10 +126,35 @@ export function setSyncAt(uid: string, at: string) {
   setStatus({ kind: "synced", at });
 }
 
+/**
+ * A fingerprint of the data as of the last sync, per account. It lets a fresh app start tell
+ * "this device has no unsynced edits" (safe to pull) from "both sides changed" (needs a choice).
+ */
+const hashKey = (uid: string) => `kwenta-sync-hash:${uid}`;
+async function fingerprint(json: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function saveBaseline(uid: string, json: string) {
+  try {
+    localStorage.setItem(hashKey(uid), await fingerprint(json));
+  } catch {
+    /* ignore */
+  }
+}
+function readBaseline(uid: string): string | null {
+  try {
+    return localStorage.getItem(hashKey(uid));
+  } catch {
+    return null;
+  }
+}
+
 /** Call after restoring from the cloud, so the restored data isn't uploaded again. */
 let lastPushed: string | null = null;
 export function markRestored(uid: string, at: string, state: State) {
   lastPushed = JSON.stringify(state);
+  void saveBaseline(uid, lastPushed);
   setSyncAt(uid, at);
 }
 
@@ -151,13 +176,65 @@ let kick: (() => void) | null = null;
  * unlocked. Offline changes wait and go up when the connection returns. If another device saved
  * first, it stops and reports "behind" instead of overwriting.
  */
-export function useAutoSync(state: State, enabled: boolean) {
+export function useAutoSync(state: State, enabled: boolean, applyRemote?: (next: State) => Promise<void>) {
   const pass = usePassphrase();
   const [uid, setUid] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const applyRef = useRef(applyRemote);
+  applyRef.current = applyRemote;
   const running = useRef(false);
+  const pulling = useRef(false);
+
+  // Pull: when another device saved and this one has no unsynced edits, take the newer copy by itself.
+  // Checked on open, when the app comes back to the front, when the network returns, and once a minute.
+  useEffect(() => {
+    if (!enabled || !pass || !uid) return;
+    let alive = true;
+    const check = async () => {
+      if (pulling.current || running.current || !applyRef.current) return;
+      if (document.visibilityState === "hidden" || !navigator.onLine) return;
+      pulling.current = true;
+      try {
+        const cloudAt = await snapshotTime();
+        const seenAt = getSyncAt(uid);
+        if (!alive || !cloudAt || cloudAt === seenAt) return;
+        // A device that has never synced here keeps the manual choice (the setup screen handles it).
+        if (!seenAt) return;
+        const now = await fingerprint(JSON.stringify(stateRef.current));
+        const base = readBaseline(uid);
+        // With no fingerprint (synced before auto-pull existed) the data is taken as unedited; the
+        // replaced copy stays available under Settings → Undo last import.
+        if (base && now !== base) {
+          // Both sides changed: let the normal save hit the conflict and ask.
+          if (alive) retrigger();
+          return;
+        }
+        const got = await pullSnapshot(pass);
+        // Edits made while downloading must not be overwritten.
+        if (!alive || (await fingerprint(JSON.stringify(stateRef.current))) !== now) return;
+        markRestored(uid, got.updatedAt, got.state); // before applying, so it isn't uploaded straight back
+        await applyRef.current(got.state);
+      } catch {
+        /* offline, signed out or a wrong passphrase: try again at the next check */
+      } finally {
+        pulling.current = false;
+      }
+    };
+    void check();
+    const onVis = () => void check();
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("online", onVis);
+    const timer = window.setInterval(() => void check(), 60_000);
+    return () => {
+      alive = false;
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("online", onVis);
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, pass, uid]);
 
   useEffect(() => {
     const sb = getSupabase();
@@ -215,6 +292,7 @@ export function useAutoSync(state: State, enabled: boolean) {
         const at = await pushSnapshot(current, pass, expected);
         forceNext = false;
         lastPushed = json;
+        void saveBaseline(uid, json);
         setSyncAt(uid, at);
       } catch (err) {
         forceNext = false;
