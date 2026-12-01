@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { importFile, toCSV } from "./backup";
+import { importFile, protectedBox, toCSV, unlockBackup } from "./backup";
+import { sealWithPassword } from "./crypto";
+import { balance } from "./stats";
 import { freshState } from "./store";
 
 const base = () => {
@@ -46,4 +48,22 @@ test("CSV import skips absurd amounts, and a backup with a non-finite amount dro
   assert.deepEqual(importFile(csv, freshState()).state.txs.map((t) => t.note), ["ok"]);
   const raw = { ...base(), txs: [...base().txs, { id: "bad", type: "expense", amount: null, cat: "Food", note: "x", acc: "a1", date: 1 }] };
   assert.equal(importFile(JSON.stringify(raw), freshState()).state.txs.length, 1);
+});
+
+test("a password-protected backup restores the same accounts and balances, and a wrong password restores nothing", async () => {
+  const s = base();
+  s.txs.push({ id: "t2", type: "income", amount: 5000.25, cat: "Income", note: "Sweldo", acc: "a1", date: 2 });
+  const enc = await sealWithPassword("pw-123", JSON.stringify(s));
+  const file = JSON.stringify({ kwenta: "backup", protected: true, enc });
+  assert.ok(!file.includes("Sweldo"));
+  const box = protectedBox(file)!;
+  await assert.rejects(unlockBackup(box, "nope"));
+  const back = importFile(await unlockBackup(box, "pw-123"), freshState()).state;
+  assert.equal(back.txs.length, 2);
+  assert.equal(balance(back, back.accounts[0]), balance(s, s.accounts[0]));
+});
+
+test("importing something that is not a backup fails without touching anything", () => {
+  assert.throws(() => importFile('{"hello":"world"}', base()), /Kwenta backup/);
+  assert.throws(() => importFile("not json at all {", base()));
 });
