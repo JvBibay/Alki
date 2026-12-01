@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalize } from "./store";
-import { daysSinceChecked, reconcileHints, staleAccounts } from "./reconcile";
+import { adjustmentFor, daysSinceChecked, reconcileHints, staleAccounts } from "./reconcile";
 
 const DAY = 86_400_000;
 const now = Date.now();
@@ -74,4 +74,21 @@ test("staleAccounts lists never-checked and long-unchecked accounts, most overdu
   });
   assert.ok(s);
   assert.deepEqual(staleAccounts(s!, 30, now).map((a) => a.id), ["a2", "a1"]);
+});
+
+test("adjustmentFor works out the gap and the entry type, for cards and everything else", () => {
+  const s = normalize({
+    accounts: [
+      { id: "a1", name: "GCash", opening: 1000, kind: "ewallet", color: "#2563eb" },
+      { id: "c1", name: "Visa", opening: 0, kind: "credit", color: "#334155" },
+    ],
+    txs: [{ id: "t1", type: "expense", amount: 300, cat: "Shopping", note: "x", acc: "c1", date: now - DAY }],
+  })!;
+  const [g, c] = s.accounts;
+  assert.deepEqual(adjustmentFor(s, g, 1250.5), { current: 1000, diff: 250.5, type: "income" });
+  assert.deepEqual(adjustmentFor(s, g, 900), { current: 1000, diff: -100, type: "expense" });
+  assert.equal(adjustmentFor(s, g, 1000).diff, 0);
+  // The card shows 300 owed: the bank says 450 (owe more = spending), or 100 (owe less = a payment).
+  assert.deepEqual(adjustmentFor(s, c, 450), { current: 300, diff: 150, type: "expense" });
+  assert.deepEqual(adjustmentFor(s, c, 100), { current: 300, diff: -200, type: "income" });
 });

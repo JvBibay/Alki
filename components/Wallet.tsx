@@ -31,6 +31,7 @@ import CardPic from "./CardPic";
 import Overview from "./Overview";
 import AccountDetail from "./AccountDetail";
 import { daysSinceChecked, staleAccounts } from "@/lib/reconcile";
+import CheckAll from "./CheckAll";
 import { assertImage } from "@/lib/upload";
 import { nameTaken } from "@/lib/names";
 import { canAddAccount, FREE_ACCOUNT_LIMIT } from "@/lib/plans";
@@ -50,6 +51,7 @@ export default function Wallet({ ctx }: { ctx: Ctx }) {
   const addAccount = () => (canAddAccount(ctx.access, state.accounts.length) ? setEditing("new") : setUpgrade(true));
   /** The account whose detail screen is open (edit stays one tap away inside it). */
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const view = state.settings.walletView ?? "list";
   const [showArchived, setShowArchived] = useState(false);
   const [locking, setLocking] = useState(false);
@@ -378,13 +380,12 @@ export default function Wallet({ ctx }: { ctx: Ctx }) {
         const a = stale[0];
         const d = daysSinceChecked(a);
         return (
-          <button className="card debtsummary" onClick={() => setDetailId(a.id)}>
+          <button className="card debtsummary" onClick={() => setChecking(true)}>
             <span><Icon name="check" size={20} /></span>
             <span className="main">
-              <b>Check {a.name} against your bank</b>
+              <b>{stale.length === 1 ? `Check ${a.name} against your bank` : `Check ${stale.length} accounts against your bank`}</b>
               <small>
-                {d === null ? "Never checked" : `Last checked ${d} days ago`}
-                {stale.length > 1 ? ` · ${stale.length - 1} more to check` : ""}
+                {stale.length === 1 ? (d === null ? "Never checked" : `Last checked ${d} days ago`) : "Enter what each real account shows, all in one go"}
               </small>
             </span>
             <span className="link">Check ›</span>
@@ -392,6 +393,8 @@ export default function Wallet({ ctx }: { ctx: Ctx }) {
         );
       })()}
       {state.accounts.length > 0 && <p className="hint">Tap an account to see its balance, activity and details, and to edit it. Account names are matched when you type, so “grab 250 gcash” uses GCash.</p>}
+
+      {checking && <CheckAll ctx={ctx} onClose={() => setChecking(false)} />}
 
       {detailId && (
         <AccountDetail ctx={ctx} accountId={detailId} onClose={() => setDetailId(null)} onEdit={(a) => setEditing(a)} />

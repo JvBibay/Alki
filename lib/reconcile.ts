@@ -77,3 +77,16 @@ export function staleAccounts(state: State, days = 30, now = Date.now()): Accoun
     .sort((x, y) => (y.d ?? Infinity) - (x.d ?? Infinity))
     .map((x) => x.a);
 }
+
+/**
+ * What it takes to make Kwenta show `target` for an account (in "what the bank shows" terms: a card's target is what you owe).
+ * `diff` is target minus what Kwenta shows now; `type` is the entry that closes the gap. A card owing more is like spending,
+ * owing less like a payment; for everything else more money is income and less is spending.
+ */
+export function adjustmentFor(state: State, a: Account, target: number): { current: number; diff: number; type: "income" | "expense" } {
+  const current = shownBalance(state, a);
+  const diff = Math.round((target - current) * 100) / 100;
+  const credit = a.kind === "credit";
+  const type = credit ? (diff > 0 ? "expense" : "income") : diff > 0 ? "income" : "expense";
+  return { current, diff, type };
+}
