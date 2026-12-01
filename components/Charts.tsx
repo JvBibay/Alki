@@ -154,8 +154,8 @@ export function WeekFlow({ days, height = 140 }: { days: { label: string; full?:
             onClick={() => setSel(i)}
           >
             <span className="wf-vals" aria-hidden="true">
-              <em className="in">{x.income > 0 ? fmtShort(x.income) : ""}</em>
-              <em className="out">{x.expense > 0 ? fmtShort(x.expense) : ""}</em>
+              <em className="in">{x.income > 0 ? fmtShort(x.income, 1000) : ""}</em>
+              <em className="out">{x.expense > 0 ? fmtShort(x.expense, 1000) : ""}</em>
             </span>
             <span className="wf-bars">
               <i className={`in${over(x.income) ? " cut" : ""}`} style={{ height: h(x.income) }} />
