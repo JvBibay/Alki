@@ -6,6 +6,7 @@ import type { Installment } from "@/lib/types";
 import { activeAccounts, baseCurrency } from "@/lib/stats";
 import { billAmount, postPreview } from "@/lib/instpost";
 import { dueDate } from "@/lib/installments";
+import { creditInfo } from "@/lib/cards";
 import { convert, defaultFx, roundIn } from "@/lib/currency";
 import { fmtIn, shortDate } from "@/lib/format";
 import { Modal } from "./Sheet";
@@ -23,7 +24,10 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
   const cur = card?.currency || baseCurrency(state);
   const n = plan.paid + 1;
   // Any account you could pay from; one in another currency gets its own "leaves this account" amount.
-  const sources = activeAccounts(state).filter((a) => a.kind !== "credit" && a.kind !== "locked");
+  // Other credit cards count too (the payment goes on that card), listed after your debit accounts.
+  const sources = activeAccounts(state)
+    .filter((a) => a.kind !== "locked" && a.id !== plan.acc)
+    .sort((a, b) => Number(a.kind === "credit") - Number(b.kind === "credit"));
   const lastFrom = [...state.txs]
     .sort((a, b) => b.date - a.date)
     .find((t) => t.type === "transfer" && t.to === plan.acc && sources.some((s) => s.id === t.acc))?.acc;
@@ -40,7 +44,10 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
   const pv = postPreview(state, plan, value, from || undefined, debit);
 
   if (!card || !pv) return null;
-  const low = pv.source && pv.source.after < 0;
+  const onCard = pv.source?.acc.kind === "credit";
+  const low = !!pv.source && !onCard && pv.source.after < 0;
+  const room = pv.source && onCard ? creditInfo(state, pv.source.acc) : null;
+  const overLimit = !!room && room.limit > 0 && debit > room.available + 0.005;
 
   function post(e?: FormEvent) {
     e?.preventDefault();
@@ -85,6 +92,7 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
               {sources.map((a) => (
                 <button key={a.id} type="button" role="radio" aria-checked={from === a.id} className="chip" onClick={() => { setFrom(a.id); setTaken(""); }}>
                   {a.name}
+                  {a.kind === "credit" ? " (card)" : ""}
                 </button>
               ))}
             </div>
@@ -109,7 +117,8 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
           {pv.source && (
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: "0.86rem", padding: "3px 0" }}>
               <span>
-                From <b>{pv.source.acc.name}</b>
+                {onCard ? "Charged to" : "From"} <b>{pv.source.acc.name}</b>
+                {onCard ? " (owed)" : ""}
               </span>
               <span className={low ? "warnt" : undefined}>
                 {fmtIn(pv.source.before, srcCur)} → <b>{fmtIn(pv.source.after, srcCur)}</b>
@@ -127,6 +136,11 @@ export default function InstallmentPost({ ctx, plan, onClose }: { ctx: Ctx; plan
           {low && (
             <p className="warnt" style={{ margin: "4px 0 0", fontSize: "0.82rem" }}>
               This takes {pv.source!.acc.name} below zero. Check you picked the account you really paid from.
+            </p>
+          )}
+          {overLimit && room && (
+            <p className="warnt" style={{ margin: "4px 0 0", fontSize: "0.82rem" }}>
+              That’s more than {pv.source!.acc.name} has left on its limit ({fmtIn(Math.max(0, room.available), srcCur)} available).
             </p>
           )}
         </div>

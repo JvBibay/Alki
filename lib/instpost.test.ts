@@ -73,3 +73,21 @@ test("paying from an account in another currency debits what left it, while the 
   assert.deepEqual([r.source!.before, r.source!.after], [100, 80]); // USD
   assert.deepEqual([r.card.before, r.card.after], [12000, 11000]); // PHP
 });
+
+test("paying with another credit card makes that card owe more, while this card owes less", () => {
+  const p = plan();
+  const s = normalize({
+    accounts: [
+      { id: "c1", name: "Visa", opening: 0, kind: "credit", color: "#334155" },
+      { id: "c2", name: "Mastercard", opening: 0, kind: "credit", color: "#b91c1c", limit: 20000 },
+    ],
+    txs: [
+      { id: "t1", type: "expense", amount: 12000, cat: "Shopping", note: "Phone", acc: "c1", date: 1 },
+      { id: "t2", type: "expense", amount: 3000, cat: "Food", note: "x", acc: "c2", date: 1 },
+    ],
+    installments: [p],
+  })!;
+  const r = postPreview(s, p, 1120, "c2")!;
+  assert.deepEqual([r.source!.before, r.source!.after], [3000, 4120]); // Mastercard owes more
+  assert.deepEqual([r.card.before, r.card.after], [12000, 11000]); // Visa owes less
+});
