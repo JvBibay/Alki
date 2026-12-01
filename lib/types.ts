@@ -116,6 +116,8 @@ export interface DebtPayment {
   date: number;
   /** Entry logged for this payment, if any. */
   txId?: string;
+  /** Cleared against what the other person owed you (or you owed them) instead of money moving. */
+  offset?: boolean;
 }
 
 /** Money between you and someone else: "owe" = you owe them, "owed" = they owe you. */

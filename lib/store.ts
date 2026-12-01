@@ -896,6 +896,18 @@ export function useKwenta() {
     });
   }, []);
 
+  /** Cancels what you and one person owe each other (no money moves, nothing is logged in an account). */
+  const offsetDebts = useCallback((payments: { debtId: string; amount: number }[], date?: number) => {
+    setState((s) => {
+      const now = date ?? Date.now();
+      const by = new Map(payments.map((p) => [p.debtId, p.amount]));
+      return {
+        ...s,
+        debts: (s.debts ?? []).map((d) => (by.has(d.id) ? { ...d, payments: [...d.payments, { id: uid(), amount: by.get(d.id)!, date: now, offset: true }] } : d)),
+      };
+    });
+  }, []);
+
   /**
    * Someone else paid a shared bill. Your share counts as your spending on the day (no money leaves your accounts
    * yet, so the entry is "track only"), and you owe that person your share until you pay them back.
@@ -1149,6 +1161,7 @@ export function useKwenta() {
     addDebt,
     updateDebt,
     payDebt,
+    offsetDebts,
     updateDebtPayment,
     removeDebtPayment,
     removeDebt,

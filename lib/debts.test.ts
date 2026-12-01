@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { debtLeft, debtTotals, equalShares, splitSummary } from "./debts";
+import { debtLeft, debtTotals, equalShares, planOffset, splitSummary } from "./debts";
 import { freshState } from "./store";
 import { netWorth, sumRange } from "./stats";
 import { dueSoon } from "./reminders";
@@ -80,4 +80,16 @@ test("net worth counts what friends owe you and what you owe, as of any date", (
   const now = netWorth(s);
   assert.equal(now.assets, 9000 + 600); // Migs paid 400 back in cash we never logged, 600 still owed
   assert.equal(now.liabilities, 500);
+});
+
+test("offset cancels the smaller side and takes the same amount off the other, oldest first", () => {
+  const d = (id: string, direction: "owe" | "owed", amount: number, created: number): Debt => ({ id, person: "Joy", direction, amount, note: "", created, payments: [] });
+  const r = planOffset([d("a", "owed", 500, 1), d("b", "owed", 300, 2), d("c", "owe", 600, 3)]);
+  assert.equal(r.amount, 600);
+  assert.deepEqual(r.payments, [
+    { debtId: "c", amount: 600 },
+    { debtId: "a", amount: 500 },
+    { debtId: "b", amount: 100 },
+  ]);
+  assert.equal(planOffset([d("a", "owed", 500, 1)]).amount, 0);
 });

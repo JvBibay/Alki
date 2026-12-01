@@ -3,7 +3,7 @@
 import { FormEvent, useState } from "react";
 import type { Ctx } from "@/lib/ui";
 import type { Debt } from "@/lib/types";
-import { debtLeft, debtPaid, isSettled } from "@/lib/debts";
+import { debtLeft, debtPaid, isSettled, planOffset } from "@/lib/debts";
 import { PERSON_COLORS, defaultColor, findProfile, initials, personReminder, type PersonSummary } from "@/lib/people";
 import ReminderCard from "./ReminderCard";
 import { fmt, shortDate } from "@/lib/format";
@@ -95,6 +95,7 @@ export function PersonSheet({
   const [editingProfile, setEditingProfile] = useState(false);
   const [showSettled, setShowSettled] = useState(false);
   const [reminding, setReminding] = useState(false);
+  const [offsetting, setOffsetting] = useState(false);
   const profile = p.profile;
   const splits = k.state.splits ?? [];
   const splitTitle = (d: Debt) => splits.find((s) => s.id === d.splitId)?.title;
@@ -201,6 +202,11 @@ export function PersonSheet({
           <button className="btn" onClick={onSettle} disabled={p.open.length === 0}>
             <Icon name="check" size={18} /> Settle up
           </button>
+          {p.owedLeft > 0 && p.oweLeft > 0 && (
+            <button className="btn ghost" onClick={() => setOffsetting(true)}>
+              <Icon name="check" size={18} /> Offset
+            </button>
+          )}
           <button className="btn ghost" onClick={() => (p.net > 0 ? setReminding(true) : void remind())} disabled={p.open.length === 0}>
             <Icon name="send" size={18} /> Remind
           </button>
@@ -234,6 +240,7 @@ export function PersonSheet({
         </>
       )}
 
+      {offsetting && <OffsetForm ctx={ctx} p={p} onClose={() => setOffsetting(false)} />}
       {reminding && <ReminderCard ctx={ctx} p={p} onClose={() => setReminding(false)} />}
       {editingProfile && <ProfileForm ctx={ctx} name={p.name} onClose={() => setEditingProfile(false)} onRenamed={onRenamed} />}
     </Sheet>
@@ -304,6 +311,46 @@ export function ProfileForm({ ctx, name, onClose, onRenamed }: { ctx: Ctx; name:
         )}
         <p className="hint">Changing the name also renames their debts and split shares.</p>
       </form>
+    </Modal>
+  );
+}
+
+/** Cancels what you and this person owe each other, without any money moving. */
+function OffsetForm({ ctx, p, onClose }: { ctx: Ctx; p: PersonSummary; onClose: () => void }) {
+  const { k, toast } = ctx;
+  const plan = planOffset(p.open);
+  const after = p.net;
+  function save() {
+    k.offsetDebts(plan.payments);
+    toast(`Offset ${fmt(plan.amount)} with ${p.name}`);
+    onClose();
+  }
+  return (
+    <Modal title={`Offset with ${p.name}`} onClose={onClose}>
+      <div className="form">
+        <div className="quote">
+          <div className="frow">
+            <span>They owe you</span>
+            <b className="num">{fmt(p.owedLeft, true)}</b>
+          </div>
+          <div className="frow">
+            <span>You owe them</span>
+            <b className="num">−{fmt(p.oweLeft, true)}</b>
+          </div>
+          <div className="qmain">
+            <span>Cancelled against each other</span>
+            <b className="num">{fmt(plan.amount, true)}</b>
+          </div>
+          <div className="frow">
+            <span>{after > 0 ? `${p.name} still owes you` : after < 0 ? `You still owe ${p.name}` : "Left over"}</span>
+            <b className="num">{fmt(Math.abs(after), true)}</b>
+          </div>
+        </div>
+        <button className="btn" onClick={save} disabled={plan.amount <= 0}>
+          <Icon name="check" size={18} /> Offset {fmt(plan.amount)}
+        </button>
+        <p className="hint">No money moves and nothing changes in your accounts. The smaller side is cleared and the same amount comes off the other, oldest first. You can undo it by removing the “Offset” payment on an item.</p>
+      </div>
     </Modal>
   );
 }
