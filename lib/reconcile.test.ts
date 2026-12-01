@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalize } from "./store";
-import { daysSinceChecked, reconcileHints } from "./reconcile";
+import { daysSinceChecked, reconcileHints, staleAccounts } from "./reconcile";
 
 const DAY = 86_400_000;
 const now = Date.now();
@@ -59,4 +59,19 @@ test("last checked survives saving and bad values are dropped", () => {
   const again = normalize(JSON.parse(JSON.stringify(s)))!;
   assert.equal(daysSinceChecked(again.accounts[0], now), 3);
   assert.equal(daysSinceChecked(make({ checkedAt: "x" }).accounts[0], now), null);
+});
+
+test("staleAccounts lists never-checked and long-unchecked accounts, most overdue first", () => {
+  const s = normalize({
+    accounts: [
+      { id: "a1", name: "GCash", opening: 0, kind: "ewallet", color: "#2563eb", checkedAt: now - 40 * DAY },
+      { id: "a2", name: "Maya", opening: 0, kind: "ewallet", color: "#2563eb" },
+      { id: "a3", name: "Fresh", opening: 0, kind: "bank", color: "#2563eb", checkedAt: now - 2 * DAY },
+      { id: "a4", name: "Unused", opening: 0, kind: "bank", color: "#2563eb" },
+      { id: "a5", name: "Gone", opening: 0, kind: "bank", color: "#2563eb", archived: true },
+    ],
+    txs: ["a1", "a2", "a3", "a5"].map((acc, i) => ({ id: "t" + i, type: "expense", amount: 10, cat: "Food", note: "", acc, date: now - DAY })),
+  });
+  assert.ok(s);
+  assert.deepEqual(staleAccounts(s!, 30, now).map((a) => a.id), ["a2", "a1"]);
 });

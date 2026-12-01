@@ -30,6 +30,7 @@ import Emoji from "./Emoji";
 import CardPic from "./CardPic";
 import Overview from "./Overview";
 import AccountDetail from "./AccountDetail";
+import { daysSinceChecked, staleAccounts } from "@/lib/reconcile";
 import { assertImage } from "@/lib/upload";
 import { nameTaken } from "@/lib/names";
 import { canAddAccount, FREE_ACCOUNT_LIMIT } from "@/lib/plans";
@@ -371,6 +372,25 @@ export default function Wallet({ ctx }: { ctx: Ctx }) {
           <span className="link">View ›</span>
         </button>
       )}
+      {(() => {
+        const stale = staleAccounts(state);
+        if (stale.length === 0) return null;
+        const a = stale[0];
+        const d = daysSinceChecked(a);
+        return (
+          <button className="card debtsummary" onClick={() => setDetailId(a.id)}>
+            <span><Icon name="check" size={20} /></span>
+            <span className="main">
+              <b>Check {a.name} against your bank</b>
+              <small>
+                {d === null ? "Never checked" : `Last checked ${d} days ago`}
+                {stale.length > 1 ? ` · ${stale.length - 1} more to check` : ""}
+              </small>
+            </span>
+            <span className="link">Check ›</span>
+          </button>
+        );
+      })()}
       {state.accounts.length > 0 && <p className="hint">Tap an account to see its balance, activity and details, and to edit it. Account names are matched when you type, so “grab 250 gcash” uses GCash.</p>}
 
       {detailId && (

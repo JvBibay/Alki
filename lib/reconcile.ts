@@ -59,3 +59,21 @@ export function shownBalance(state: State, a: Account): number {
   const b = balance(state, a);
   return Math.round((a.kind === "credit" ? Math.max(0, -b) : b) * 100) / 100;
 }
+
+/**
+ * Accounts worth checking against the bank: never checked, or not checked for `days` days.
+ * Skips archived accounts and ones with no entries yet. Most overdue first.
+ */
+export function staleAccounts(state: State, days = 30, now = Date.now()): Account[] {
+  const used = new Set<string>();
+  for (const t of state.txs) {
+    used.add(t.acc);
+    if (t.to) used.add(t.to);
+  }
+  return state.accounts
+    .filter((a) => !a.archived && used.has(a.id))
+    .map((a) => ({ a, d: daysSinceChecked(a, now) }))
+    .filter((x) => x.d === null || x.d >= days)
+    .sort((x, y) => (y.d ?? Infinity) - (x.d ?? Infinity))
+    .map((x) => x.a);
+}
