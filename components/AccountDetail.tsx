@@ -21,7 +21,7 @@ import { TrendLine } from "./Charts";
 import PayCard from "./PayCard";
 import PayEditor from "./PayEditor";
 import { payStatus } from "@/lib/remindercard";
-import { daysSinceChecked, reconcileHints } from "@/lib/reconcile";
+import { adjustmentFor, daysSinceChecked, reconcileHints, shownBalance } from "@/lib/reconcile";
 
 type TypeFilter = "all" | TxType;
 type Span = "month" | "last" | "all";
@@ -474,14 +474,12 @@ function AdjustModal({ ctx, a, onClose }: { ctx: Ctx; a: Account; onClose: () =>
   const { state } = k;
   const cur = a.currency || baseCurrency(state);
   const credit = a.kind === "credit";
-  const bal = balance(state, a);
-  const current = Math.round((credit ? Math.max(0, -bal) : bal) * 100) / 100;
+  const current = shownBalance(state, a);
   const [value, setValue] = useState(String(current));
   const target = parseFloat(value);
   const valid = Number.isFinite(target) && (!credit || target >= 0);
-  const diff = valid ? Math.round((target - current) * 100) / 100 : 0;
   // A card's "balance" is what you owe: owing more is like spending; owing less is like a payment.
-  const type: TxType = credit ? (diff > 0 ? "expense" : "income") : diff > 0 ? "income" : "expense";
+  const { diff, type } = adjustmentFor(state, a, valid ? target : current);
 
   // In balance terms (a card's balance is negative when you owe) so the hints can compare with each entry's effect.
   const hints = valid ? reconcileHints(state, a, credit ? -diff : diff) : [];
