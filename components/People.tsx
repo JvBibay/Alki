@@ -338,7 +338,7 @@ function OffsetForm({ ctx, p, onClose }: { ctx: Ctx; p: PersonSummary; onClose: 
             <b className="num">−{fmt(p.oweLeft, true)}</b>
           </div>
           <div className="qmain">
-            <span>Cancelled against each other</span>
+            <span>Cancelled out</span>
             <b className="num">{fmt(plan.amount, true)}</b>
           </div>
           <div className="frow">
