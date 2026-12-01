@@ -685,7 +685,7 @@ nav {
 .program[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .quote { background: var(--accent-soft); border-radius: 16px; padding: 12px 14px; }
 .quote.warnbox { background: color-mix(in srgb, var(--warn) 10%, var(--card)); }
-.quote .qmain { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 6px; }
+.quote .qmain { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 6px; }
 .quote .qmain b { font-size: 1.6rem; font-weight: 900; color: var(--accent); }
 .quote .frow { font-size: 0.86rem; padding: 6px 0; }
 .quote p { font-size: 0.82rem; margin-top: 6px; }
