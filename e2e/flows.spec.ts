@@ -46,8 +46,8 @@ test("0.1 + 0.2 style amounts do not drift", async ({ page }) => {
   for (const t of ["salary 0.1", "salary 0.2", "tip 0.3"]) await quick(page, t);
   await tab(page, "Wallet");
   const txt = await page.locator("body").innerText();
-  expect(txt).toMatch(/In ₱0\.30/);
-  expect(txt).toMatch(/Out ₱0\.30/);
+  expect(txt).toMatch(/In\s*₱0\.30/);
+  expect(txt).toMatch(/Out\s*₱0\.30/);
   expect(txt).toMatch(/Assets\s*₱0\s/); // 0.1 + 0.2 - 0.3 must be exactly zero, not 5.5e-17
   expect(txt).not.toMatch(/0\.0000|e-\d|NaN/);
 });

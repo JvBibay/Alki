@@ -3,7 +3,8 @@
 import { FormEvent, useState } from "react";
 import type { Ctx } from "@/lib/ui";
 import type { UpcomingItem } from "@/lib/stats";
-import { accCurrency, activeAccounts } from "@/lib/stats";
+import { accCurrency, activeAccounts, baseCurrency } from "@/lib/stats";
+import { previewEffect } from "@/lib/preview";
 import { billMatch } from "@/lib/bills";
 import { fmtIn, shortDate } from "@/lib/format";
 import { Modal } from "./Sheet";
@@ -34,13 +35,16 @@ export default function BillPay({ ctx, u, onClose }: { ctx: Ctx; u: UpcomingItem
     return new Date(y, m - 1, d, now.getHours(), now.getMinutes()).getTime();
   };
 
+  const value = parseFloat(amount) || 0;
+  // What marking it paid will do to the account, before → after.
+  const preview = previewEffect(state, { type: income ? "income" : "expense", amount: value, acc });
+
   function undoer() {
     return () => k.undoPlannedDone(p.id, u.key);
   }
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    const value = parseFloat(amount) || 0;
     if (!(value > 0) || !acc) return;
     k.markPlannedDone(p.id, u.key, { amount: value, acc, date: logged() });
     toast(`${p.name} ${verb} for ${month}`, undoer());
@@ -95,6 +99,31 @@ export default function BillPay({ ctx, u, onClose }: { ctx: Ctx; u: UpcomingItem
             ))}
           </div>
         </div>
+
+        {preview.length > 0 && (
+          <div className="card" role="status" aria-label="What this will change" style={{ margin: 0, padding: "8px 12px" }}>
+            {preview.map((l) => {
+              const c = l.acc.currency || baseCurrency(state);
+              const cardAcc = l.acc.kind === "credit";
+              return (
+                <div key={l.acc.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: "0.86rem", padding: "3px 0" }}>
+                  <span>
+                    {l.dir === "out" ? "From" : "Into"} <b>{l.acc.name}</b>
+                    {cardAcc ? " (owed)" : ""}
+                  </span>
+                  <span className={!cardAcc && l.after < 0 ? "warnt" : undefined}>
+                    {fmtIn(l.before, c)} → <b>{fmtIn(l.after, c)}</b>
+                  </span>
+                </div>
+              );
+            })}
+            {!income && preview.some((l) => l.acc.kind !== "credit" && l.after < 0) && (
+              <p className="warnt" style={{ margin: "4px 0 0", fontSize: "0.82rem" }}>
+                This takes that account below zero. Check you picked the account you really paid from.
+              </p>
+            )}
+          </div>
+        )}
 
         <label>
           <div className="eyebrow" style={{ marginBottom: 8 }}>

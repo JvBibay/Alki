@@ -6,7 +6,7 @@ test("Wallet: no 'Alki's take' card, and the weekly chart spans the full width",
   await page.getByPlaceholder(/Tell Alki/).fill("lunch 180");
   await page.getByRole("button", { name: "Log it" }).click();
   await page.getByRole("button", { name: "Wallet", exact: true }).click();
-  await expect(page.getByText("Income & spending this week")).toBeVisible();
+  await expect(page.getByText("Last 7 days")).toBeVisible();
   await expect(page.getByText("Alki’s take")).toHaveCount(0);
   const [card, main] = await Promise.all([
     page.locator(".weekcard > .card").boundingBox(),
