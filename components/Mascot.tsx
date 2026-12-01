@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { outfitToLook, type Look } from "@/lib/closet";
 import AlkiScene from "./AlkiScene";
@@ -27,6 +27,244 @@ function CoinMark({ x, y, size, fill }: { x: number; y: number; size: number; fi
 const BODY = "M42 38H78C91 38 97.5 45 98 58C99.4 74 99.4 92 98 106C97.5 119 90 126 78 126H42C30 126 22.5 119 22 106C20.6 92 20.6 74 22 58C22.5 45 29 38 42 38Z";
 const OUTLINE = "#94590f";
 
+/** Colors for each alkansya form (Look.buddy). The bamboo Alki is the default; the others reuse its barrel body. */
+interface Palette {
+  label: string;
+  body: [string, string, string, string];
+  limb: [string, string];
+  foot: [string, string];
+  outline: string;
+  groove: string;
+  lip: string;
+}
+const PALETTES: Record<string, Palette> = {
+  bamboo: { label: "bamboo coin bank", body: ["#e9a62e", "#ffd968", "#fcc94a", "#d68e1e"], limb: ["#f0b440", "#c27f1c"], foot: ["#f5bb4c", "#b8741a"], outline: OUTLINE, groove: "#b5771a", lip: "#fff3c0" },
+  baboy: { label: "piggy bank", body: ["#e9839c", "#ffc6d4", "#ffb0c4", "#d9708b"], limb: ["#f598b0", "#d4708a"], foot: ["#f9a9bd", "#c8607c"], outline: "#a1405c", groove: "#c9607c", lip: "#ffe3ea" },
+  palayok: { label: "clay pot coin bank", body: ["#b4562c", "#e08a55", "#d27842", "#a24b25"], limb: ["#d07a46", "#9c4624"], foot: ["#d98a55", "#8f3f1f"], outline: "#6e2f12", groove: "#7d3517", lip: "#f4c9a1" },
+  pusa: { label: "cat coin bank", body: ["#e8923a", "#ffc27a", "#fbab55", "#d4802a"], limb: ["#f2a550", "#c47424"], foot: ["#f6b062", "#b86a20"], outline: "#8f4a10", groove: "#b4631a", lip: "#ffe2bd" },
+  aspin: { label: "street dog coin bank", body: ["#b97a45", "#e3a870", "#d49a63", "#a56a3a"], limb: ["#d09a62", "#9a6034"], foot: ["#dba46c", "#8e5a30"], outline: "#6b3f1c", groove: "#9a6034", lip: "#f4d7b4" },
+  kalabaw: { label: "carabao coin bank", body: ["#7c8798", "#b2bccb", "#a0abbc", "#6c7788"], limb: ["#97a2b3", "#657084"], foot: ["#a3aebf", "#5c677a"], outline: "#3f4a5c", groove: "#667185", lip: "#e1e7f0" },
+};
+
+/**
+ * Surface and eye details that make each form look less flat: a tiled texture (fur strokes, bamboo grain,
+ * clay speckle, leathery wrinkles), the iris color, and the shading tint. Plain vector patterns on purpose:
+ * SVG noise filters would be repainted on every frame of Alki's bobbing.
+ */
+type Tex = "grain" | "fur" | "clay" | "leather" | "smooth";
+const SURFACE: Record<string, { tex: Tex; dark: string; light: string; iris: [string, string] }> = {
+  bamboo: { tex: "grain", dark: "#8a4f0c", light: "#fff3c0", iris: ["#a8691a", "#4a2a08"] },
+  baboy: { tex: "smooth", dark: "#a1405c", light: "#fff", iris: ["#8a5a3c", "#3a2012"] },
+  palayok: { tex: "clay", dark: "#5a230c", light: "#f4c9a1", iris: ["#7a4a28", "#2e1a0c"] },
+  pusa: { tex: "fur", dark: "#a8540e", light: "#fff0d6", iris: ["#9bd05a", "#3f6a14"] },
+  aspin: { tex: "fur", dark: "#4e2c10", light: "#f4d7b4", iris: ["#b0763a", "#4a2a10"] },
+  kalabaw: { tex: "leather", dark: "#2f3a4c", light: "#e8eef7", iris: ["#7a5a3a", "#2a1c10"] },
+};
+
+function SurfaceDefs({ buddy, id }: { buddy: string; id: (n: string) => string }) {
+  const s = SURFACE[buddy] ?? SURFACE.bamboo;
+  let tile: ReactNode;
+  let w = 8;
+  let h = 8;
+  let rot = 0;
+  if (s.tex === "fur") {
+    w = 7; h = 7; rot = 16;
+    tile = (
+      <>
+        <path d="M1 6.5 2 1M4.2 7 5.2 2.2" stroke={s.dark} strokeOpacity=".3" strokeWidth=".9" strokeLinecap="round" fill="none" />
+        <path d="M3 6.4 3.9 2.4M6 5.4 6.5 1.6" stroke={s.light} strokeOpacity=".38" strokeWidth=".8" strokeLinecap="round" fill="none" />
+      </>
+    );
+  } else if (s.tex === "grain") {
+    w = 11; h = 46;
+    tile = (
+      <>
+        <path d="M1.5 0v46M5 0v20M5 26v20M8.6 0v46" stroke={s.dark} strokeOpacity=".16" strokeWidth=".8" fill="none" />
+        <path d="M3.2 4v30M7 14v28M10 0v16" stroke={s.light} strokeOpacity=".3" strokeWidth=".7" fill="none" />
+        <path d="M6 22h2M2 38h2.4" stroke={s.dark} strokeOpacity=".3" strokeWidth=".9" strokeLinecap="round" />
+      </>
+    );
+  } else if (s.tex === "clay") {
+    w = 30; h = 30;
+    tile = (
+      <>
+        {[[4, 5, 1], [13, 3, .6], [24, 7, .9], [8, 14, .7], [19, 16, 1.1], [28, 22, .6], [5, 25, .9], [15, 27, .7], [23, 26, 1]].map(([x, y, r], i) => (
+          <circle key={i} cx={x} cy={y} r={r} fill={i % 3 === 0 ? s.light : s.dark} fillOpacity={i % 3 === 0 ? 0.4 : 0.32} />
+        ))}
+        <path d="M2 18c4-1 6 1 9 0M17 8c3 1 6 0 9 1" stroke={s.dark} strokeOpacity=".16" strokeWidth=".8" fill="none" />
+      </>
+    );
+  } else if (s.tex === "leather") {
+    w = 18; h = 12;
+    tile = (
+      <>
+        <path d="M0 4c3-2.2 6 2.2 9 0s6 2.2 9 0M0 10c3-2.2 6 2.2 9 0s6 2.2 9 0" stroke={s.dark} strokeOpacity=".2" strokeWidth=".8" fill="none" />
+        <circle cx="4" cy="7" r=".6" fill={s.light} fillOpacity=".35" />
+        <circle cx="13" cy="1.4" r=".6" fill={s.light} fillOpacity=".35" />
+      </>
+    );
+  } else {
+    w = 12; h = 12;
+    tile = (
+      <>
+        <circle cx="3" cy="4" r=".6" fill={s.light} fillOpacity=".4" />
+        <circle cx="9" cy="9" r=".5" fill={s.dark} fillOpacity=".22" />
+        <circle cx="8" cy="2" r=".4" fill={s.light} fillOpacity=".3" />
+      </>
+    );
+  }
+  return (
+    <>
+      <pattern id={id("tex")} patternUnits="userSpaceOnUse" width={w} height={h} patternTransform={rot ? `rotate(${rot})` : undefined}>
+        {tile}
+      </pattern>
+      {/* edges darken toward the shadow side so the body reads as a rounded form, not a flat shape */}
+      <radialGradient id={id("vig")} cx="46" cy="66" r="64" gradientUnits="userSpaceOnUse">
+        <stop offset=".55" stopColor="#000" stopOpacity="0" />
+        <stop offset="1" stopColor={s.dark} stopOpacity=".42" />
+      </radialGradient>
+      {/* warm light bouncing back up from the ground onto the belly */}
+      <radialGradient id={id("bounce")} cx="60" cy="130" r="38" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor={s.light} stopOpacity=".34" />
+        <stop offset="1" stopColor={s.light} stopOpacity="0" />
+      </radialGradient>
+      <radialGradient id={id("iris")} cx=".42" cy=".35" r=".8">
+        <stop offset="0" stopColor={s.iris[0]} />
+        <stop offset="1" stopColor={s.iris[1]} />
+      </radialGradient>
+    </>
+  );
+}
+
+/** Small fur tufts peeking out at the sides, so furry animals don't have a perfectly smooth outline. */
+function Tufts({ fill, stroke }: { fill: string; stroke: string }) {
+  const tuft = (x: number, y: number, d: number) => `M${x} ${y}l${6 * d} -3 ${-1 * d} 5.5z`;
+  return (
+    <g fill={fill} stroke={stroke} strokeWidth="1.6" strokeLinejoin="round">
+      {[undefined, "matrix(-1 0 0 1 120 0)"].map((t, i) => (
+        <g key={i} transform={t}>
+          <path d={tuft(23, 84, -1)} />
+          <path d={tuft(23, 93, -1)} />
+          <path d={tuft(23, 102, -1)} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** Drawn behind the body: ears, horns, tails. */
+function BuddyBack({ id }: { id: string }) {
+  const mirror = "matrix(-1 0 0 1 120 0)";
+  switch (id) {
+    case "baboy":
+      return (
+        <g>
+          {[undefined, mirror].map((t, i) => (
+            <g key={i} transform={t}>
+              <path d="M27 48C22 38 22 28 27 22c8 2 16 8 20 18z" fill="#f4a0b6" stroke="#a1405c" strokeWidth="2.6" strokeLinejoin="round" />
+              <path d="M29 42c-2-6-2-10 0-14 4 2 8 5 11 10z" fill="#ffd3de" />
+            </g>
+          ))}
+          <path d="M98 106c11-3 17 5 11 9-4 2-8-2-4-5" stroke="#a1405c" strokeWidth="5" strokeLinecap="round" fill="none" />
+          <path d="M98 106c11-3 17 5 11 9-4 2-8-2-4-5" stroke="#f598b0" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+        </g>
+      );
+    case "pusa":
+      return (
+        <g>
+          {[undefined, mirror].map((t, i) => (
+            <g key={i} transform={t}>
+              <path d="M26 50 24 20 48 38z" fill="#f4a24a" stroke="#8f4a10" strokeWidth="2.6" strokeLinejoin="round" />
+              <path d="M30 42 29 28 41 38z" fill="#f59ab0" />
+            </g>
+          ))}
+          <path d="M98 114c16 2 20-14 11-24" stroke="#8f4a10" strokeWidth="9" strokeLinecap="round" fill="none" />
+          <path d="M98 114c16 2 20-14 11-24" stroke="#f4a24a" strokeWidth="5.4" strokeLinecap="round" fill="none" />
+          <path d="M104 107c3-5 4-10 2-13" stroke="#b4631a" strokeWidth="2" strokeLinecap="round" fill="none" />
+        </g>
+      );
+    case "aspin":
+      return (
+        <g>
+          {[undefined, mirror].map((t, i) => (
+            <g key={i} transform={t}>
+              <path d="M30 42C14 38 10 58 16 76c3 8 12 8 15 0 3-9 2-22 1-34z" fill="#7a4a22" stroke="#4e2c10" strokeWidth="2.6" strokeLinejoin="round" />
+              <path d="M21 50c-2 8-1 16 2 22" stroke="#a46a38" strokeWidth="2" strokeLinecap="round" fill="none" />
+            </g>
+          ))}
+          <path d="M97 112c9 0 15-8 13-19" stroke="#6b3f1c" strokeWidth="9" strokeLinecap="round" fill="none" />
+          <path d="M97 112c9 0 15-8 13-19" stroke="#d09a62" strokeWidth="5.4" strokeLinecap="round" fill="none" />
+        </g>
+      );
+    case "kalabaw":
+      return (
+        <g>
+          {[undefined, mirror].map((t, i) => (
+            <g key={i} transform={t}>
+              <path d="M34 46C14 46 6 32 10 18c2 8 10 14 28 14z" fill="#f1e6cc" stroke="#7a6a48" strokeWidth="2.6" strokeLinejoin="round" />
+              <ellipse cx="19" cy="62" rx="9" ry="5.4" transform="rotate(-24 19 62)" fill="#8a95a7" stroke="#3f4a5c" strokeWidth="2.4" />
+              <ellipse cx="20" cy="62" rx="4.4" ry="2.6" transform="rotate(-24 20 62)" fill="#d4a2ae" />
+            </g>
+          ))}
+          <path d="M98 112c8 2 12 8 10 16" stroke="#3f4a5c" strokeWidth="6" strokeLinecap="round" fill="none" />
+        </g>
+      );
+    default:
+      return null;
+  }
+}
+
+/** Drawn on the body (clipped to it, under the face): stripes, patches, pot patterns. */
+function BuddyMark({ id }: { id: string }) {
+  switch (id) {
+    case "palayok":
+      return (
+        <g>
+          {/* rim and painted bands */}
+          <path d="M18 51c26 6 58 6 84 0v7c-26 6-58 6-84 0z" fill="#8a3d1b" />
+          <path d="M18 52.5c26 6 58 6 84 0" stroke="#f4c9a1" strokeOpacity=".55" strokeWidth="1.4" fill="none" />
+          <path d="M18 108l8-7 8 7 8-7 8 7 8-7 8 7 8-7 8 7 8-7 8 7 8-7 8 7v7H18z" fill="#f2d3ac" stroke="#7d3517" strokeWidth="1.6" strokeLinejoin="round" />
+        </g>
+      );
+    case "pusa":
+      return (
+        <g stroke="#b4631a" strokeWidth="3.2" strokeLinecap="round" fill="none">
+          <path d="M52 41v10M60 41v12M68 41v10" />
+          <path d="M22 70h9M22 78h7M98 70h-9M98 78h-7" />
+          <path d="M24 106h12M84 106h12" />
+          <ellipse cx="60" cy="118" rx="20" ry="9" fill="#ffe2bd" stroke="none" />
+        </g>
+      );
+    case "aspin":
+      return (
+        <g>
+          <ellipse cx="74" cy="80" rx="15" ry="14" fill="#6b3f1c" opacity=".85" />
+          <ellipse cx="60" cy="112" rx="24" ry="16" fill="#f6e3c8" />
+          <ellipse cx="60" cy="99" rx="15" ry="10.5" fill="#f6e3c8" />
+        </g>
+      );
+    case "baboy":
+      return (
+        <g>
+          <ellipse cx="60" cy="97" rx="14.5" ry="10.5" fill="#f9a3b8" stroke="#a1405c" strokeWidth="2.2" />
+          <ellipse cx="55" cy="95" rx="2" ry="2.8" fill="#a1405c" />
+          <ellipse cx="65" cy="95" rx="2" ry="2.8" fill="#a1405c" />
+        </g>
+      );
+    case "kalabaw":
+      return (
+        <g>
+          <ellipse cx="60" cy="99" rx="17" ry="11.5" fill="#c3cbd8" stroke="#3f4a5c" strokeWidth="2.2" />
+          <ellipse cx="53" cy="97" rx="2.4" ry="3.2" fill="#3f4a5c" />
+          <ellipse cx="67" cy="97" rx="2.4" ry="3.2" fill="#3f4a5c" />
+          <path d="M60 38v12" stroke="#5a6579" strokeWidth="2" strokeLinecap="round" opacity=".6" />
+        </g>
+      );
+    default:
+      return null;
+  }
+}
+
 export default function Mascot({
   size = 72,
   look,
@@ -47,6 +285,9 @@ export default function Mascot({
   const f: Face = wink ? "wink" : face;
   const l = look ?? outfitToLook(outfit);
   const hideCoin = !!l.head;
+  const buddy = l.buddy && PALETTES[l.buddy] ? l.buddy : "bamboo";
+  const pal = PALETTES[buddy];
+  const outline = pal.outline;
   // Gradient ids must be unique per Alki: several can be on screen, and a hidden one
   // would otherwise break the shading of the others.
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -59,16 +300,16 @@ export default function Mascot({
       height={(size * 140) / 120}
       viewBox="0 0 120 140"
       role="img"
-      aria-label="Alki the coin bank"
+      aria-label={buddy === "bamboo" ? "Alki the coin bank" : `Alki the ${pal.label}`}
       overflow="visible"
     >
       <defs>
         {/* Bamboo body: lit from the upper left, rounding away into shadow on the right. */}
         <linearGradient id={id("body")} x1="21" y1="0" x2="99" y2="0" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#e9a62e" />
-          <stop offset=".26" stopColor="#ffd968" />
-          <stop offset=".55" stopColor="#fcc94a" />
-          <stop offset="1" stopColor="#d68e1e" />
+          <stop offset="0" stopColor={pal.body[0]} />
+          <stop offset=".26" stopColor={pal.body[1]} />
+          <stop offset=".55" stopColor={pal.body[2]} />
+          <stop offset="1" stopColor={pal.body[3]} />
         </linearGradient>
         <linearGradient id={id("bodyShade")} x1="0" y1="38" x2="0" y2="126" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#fff7cc" stopOpacity=".5" />
@@ -81,12 +322,12 @@ export default function Mascot({
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </radialGradient>
         <linearGradient id={id("limb")} x1="0" y1="86" x2="0" y2="134" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#f0b440" />
-          <stop offset="1" stopColor="#c27f1c" />
+          <stop offset="0" stopColor={pal.limb[0]} />
+          <stop offset="1" stopColor={pal.limb[1]} />
         </linearGradient>
         <radialGradient id={id("foot")} cx=".4" cy=".3" r=".8">
-          <stop offset="0" stopColor="#f5bb4c" />
-          <stop offset="1" stopColor="#b8741a" />
+          <stop offset="0" stopColor={pal.foot[0]} />
+          <stop offset="1" stopColor={pal.foot[1]} />
         </radialGradient>
         <radialGradient id={id("coin")} cx=".35" cy=".3" r=".8">
           <stop offset="0" stopColor="#fff4b8" />
@@ -114,6 +355,7 @@ export default function Mascot({
           <stop offset="0" stopColor="#000" stopOpacity=".28" />
           <stop offset="1" stopColor="#000" stopOpacity="0" />
         </radialGradient>
+        <SurfaceDefs buddy={buddy} id={id} />
         <clipPath id={id("clip")}>
           <path d={BODY} />
         </clipPath>
@@ -125,20 +367,22 @@ export default function Mascot({
       <g transform={l.scene ? "translate(60 131) scale(.78) translate(-60 -131)" : undefined}>
       {/* shadow + feet stay on the ground while the body bobs */}
       <ellipse className="a-shadow" cx="60" cy="133" rx="40" ry="6" fill={url("ground")} />
-      <ellipse cx="44" cy="128" rx="11.5" ry="6.5" fill={url("foot")} stroke={OUTLINE} strokeWidth="2.2" />
-      <ellipse cx="76" cy="128" rx="11.5" ry="6.5" fill={url("foot")} stroke={OUTLINE} strokeWidth="2.2" />
+      <ellipse cx="44" cy="128" rx="11.5" ry="6.5" fill={url("foot")} stroke={outline} strokeWidth="2.2" />
+      <ellipse cx="76" cy="128" rx="11.5" ry="6.5" fill={url("foot")} stroke={outline} strokeWidth="2.2" />
       <ellipse cx="41" cy="125.6" rx="4.5" ry="1.7" fill="#fff" opacity=".35" />
       <ellipse cx="73" cy="125.6" rx="4.5" ry="1.7" fill="#fff" opacity=".35" />
 
       <g className="a-body">
-        {/* two leaves sprouting at the top right */}
-        <g className="a-leaf">
+        {buddy !== "bamboo" && <BuddyBack id={buddy} />}
+        {(buddy === "pusa" || buddy === "aspin") && <Tufts fill={pal.body[2]} stroke={pal.outline} />}
+        {/* two leaves sprouting at the top right (bamboo Alki only) */}
+        {buddy === "bamboo" && <g className="a-leaf">
           <path d="M93 66c8-9 19-11 24-8-3 8-13 12-24 8z" fill={url("leaf")} stroke="#12703a" strokeWidth="1.4" strokeLinejoin="round" />
           <path d="M95 65c7-2 13-4 20-6" stroke="#bbf7d0" strokeOpacity=".7" strokeWidth="1.1" strokeLinecap="round" fill="none" />
           <path d="M91 52c10-14 22-16 26-14-2 9-12 19-26 18z" fill={url("leaf")} stroke="#12703a" strokeWidth="1.4" strokeLinejoin="round" />
           <path d="M93 55c7-6 14-10 22-15" stroke="#bbf7d0" strokeOpacity=".75" strokeWidth="1.2" strokeLinecap="round" fill="none" />
           <path d="M100 46c5-4 10-6 15-7" stroke="#fff" strokeOpacity=".5" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-        </g>
+        </g>}
         {/* coin */}
         {!hideCoin && (
           <g className="a-coin">
@@ -156,13 +400,13 @@ export default function Mascot({
         {/* arms: an outline stroke under a shaded one */}
         {f !== "thinking" && (
           <>
-            <path d="M25 91c-8 2-12 8-12 14" stroke={OUTLINE} strokeWidth="10" strokeLinecap="round" fill="none" />
+            <path d="M25 91c-8 2-12 8-12 14" stroke={outline} strokeWidth="10" strokeLinecap="round" fill="none" />
             <path d="M25 91c-8 2-12 8-12 14" stroke={url("limb")} strokeWidth="6.6" strokeLinecap="round" fill="none" />
             <path d="M23.5 89.8c-6 2-9 6-9.6 10" stroke="#fff" strokeOpacity=".35" strokeWidth="1.8" strokeLinecap="round" fill="none" />
           </>
         )}
         <g className="a-arm">
-          <path d="M95 91c8 2 12 8 12 14" stroke={OUTLINE} strokeWidth="10" strokeLinecap="round" fill="none" />
+          <path d="M95 91c8 2 12 8 12 14" stroke={outline} strokeWidth="10" strokeLinecap="round" fill="none" />
           <path d="M95 91c8 2 12 8 12 14" stroke={url("limb")} strokeWidth="6.6" strokeLinecap="round" fill="none" />
           <path d="M96.5 89.8c6 2 9 6 9.6 10" stroke="#fff" strokeOpacity=".35" strokeWidth="1.8" strokeLinecap="round" fill="none" />
         </g>
@@ -170,22 +414,30 @@ export default function Mascot({
         <path d={BODY} fill={url("body")} />
         <g clipPath={url("clip")}>
           <rect x="20" y="38" width="80" height="88" fill={url("bodyShade")} />
-          {/* bamboo nodes: a curved groove with a lit lip below it */}
-          <path d="M18 59c26 8 58 8 84 0M18 107c26 8 58 8 84 0" stroke="#b5771a" strokeWidth="3" fill="none" />
-          <path d="M18 62.4c26 8 58 8 84 0M18 110.4c26 8 58 8 84 0" stroke="#fff3c0" strokeOpacity=".75" strokeWidth="1.6" fill="none" />
+          <rect x="20" y="38" width="80" height="88" fill={url("tex")} />
+          <rect x="20" y="38" width="80" height="88" fill={url("vig")} />
+          <rect x="20" y="90" width="80" height="40" fill={url("bounce")} />
+          {/* bamboo nodes: a curved groove with a lit lip below it (bamboo Alki only) */}
+          {buddy === "bamboo" && (
+            <>
+              <path d="M18 59c26 8 58 8 84 0M18 107c26 8 58 8 84 0" stroke={pal.groove} strokeWidth="3" fill="none" />
+              <path d="M18 62.4c26 8 58 8 84 0M18 110.4c26 8 58 8 84 0" stroke={pal.lip} strokeOpacity=".75" strokeWidth="1.6" fill="none" />
+            </>
+          )}
+          {buddy !== "bamboo" && <BuddyMark id={buddy} />}
           {/* glossy shine and a rim of reflected light on the shadow side */}
           <ellipse cx="37" cy="52" rx="9" ry="12" fill={url("gloss")} transform="rotate(-14 37 52)" />
           <path d="M31 74v28" stroke="#fff" strokeOpacity=".35" strokeWidth="4" strokeLinecap="round" />
           <path d="M94 62v42" stroke="#ffe7a3" strokeOpacity=".4" strokeWidth="2" strokeLinecap="round" />
         </g>
-        <path d={BODY} fill="none" stroke={OUTLINE} strokeWidth="3.4" strokeLinejoin="round" />
+        <path d={BODY} fill="none" stroke={outline} strokeWidth="3.4" strokeLinejoin="round" />
         {/* coin slot, sunk into the top */}
         <rect x="48.5" y="40.5" width="23" height="5" rx="2.5" fill={url("slot")} />
         <path d="M50.5 46.6h19" stroke="#fff6c8" strokeOpacity=".8" strokeWidth="1.2" strokeLinecap="round" />
         {/* face */}
         <ellipse cx="37" cy="92" rx="8" ry="5" fill={url("cheek")} />
         <ellipse cx="83" cy="92" rx="8" ry="5" fill={url("cheek")} />
-        <Face face={f} eye={url("eye")} limb={url("limb")} />
+        <Face face={f} eye={url("eye")} limb={url("limb")} iris={url("iris")} />
 
         {l.neck && <Neck id={l.neck} />}
         {l.eyes && <Eyes id={l.eyes} />}
@@ -200,7 +452,7 @@ export default function Mascot({
 export type Face = "normal" | "wink" | "happy" | "surprised" | "love" | "sad" | "angry" | "worried" | "sleepy" | "excited" | "confused" | "thinking";
 
 /** Eyes and mouth for each expression. */
-function Face({ face, eye = "#fff", limb = "#e0a43c" }: { face: Face; eye?: string; limb?: string }) {
+function Face({ face, eye = "#fff", limb = "#e0a43c", iris = "#2b2118" }: { face: Face; eye?: string; limb?: string; iris?: string }) {
   const ink = "#2b2118";
   if (face === "excited") {
     // >‿< eyes squeezed shut with joy, big open grin
@@ -220,8 +472,8 @@ function Face({ face, eye = "#fff", limb = "#e0a43c" }: { face: Face; eye?: stri
         <g className="a-eyes">
           <circle cx="46" cy="81" r="8.5" fill={eye} />
           <circle cx="74" cy="80" r="9" fill={eye} />
-          <circle cx="49" cy="80" r="4.4" fill={ink} />
-          <circle cx="77" cy="79" r="4.6" fill={ink} />
+          <circle cx="49" cy="80" r="4.4" fill={ink} stroke={iris} strokeWidth="2.8" />
+          <circle cx="77" cy="79" r="4.6" fill={ink} stroke={iris} strokeWidth="2.8" />
           <circle cx="50.4" cy="78.4" r="1.6" fill="#fff" />
           <circle cx="78.4" cy="77.4" r="1.7" fill="#fff" />
         </g>
@@ -240,8 +492,8 @@ function Face({ face, eye = "#fff", limb = "#e0a43c" }: { face: Face; eye?: stri
         <g className="a-eyes">
           <circle cx="46" cy="80" r="8.5" fill={eye} />
           <circle cx="74" cy="80" r="8.5" fill={eye} />
-          <circle cx="49" cy="77" r="4.4" fill={ink} />
-          <circle cx="77" cy="77" r="4.4" fill={ink} />
+          <circle cx="49" cy="77" r="4.4" fill={ink} stroke={iris} strokeWidth="2.8" />
+          <circle cx="77" cy="77" r="4.4" fill={ink} stroke={iris} strokeWidth="2.8" />
           <circle cx="50.2" cy="75.6" r="1.5" fill="#fff" />
           <circle cx="78.2" cy="75.6" r="1.5" fill="#fff" />
         </g>
@@ -293,8 +545,8 @@ function Face({ face, eye = "#fff", limb = "#e0a43c" }: { face: Face; eye?: stri
         <g className="a-eyes">
           <circle cx="46" cy="81" r="8.5" fill={eye} />
           <circle cx="74" cy="81" r="8.5" fill={eye} />
-          <circle cx="47" cy={face === "sad" ? 84 : 82} r={face === "angry" ? 4.2 : 4.6} fill={ink} />
-          <circle cx="75" cy={face === "sad" ? 84 : 82} r={face === "angry" ? 4.2 : 4.6} fill={ink} />
+          <circle cx="47" cy={face === "sad" ? 84 : 82} r={face === "angry" ? 4.2 : 4.6} fill={ink} stroke={iris} strokeWidth="2.8" />
+          <circle cx="75" cy={face === "sad" ? 84 : 82} r={face === "angry" ? 4.2 : 4.6} fill={ink} stroke={iris} strokeWidth="2.8" />
           <circle cx="48.6" cy={face === "sad" ? 82.4 : 80.4} r="1.6" fill="#fff" />
           <circle cx="76.6" cy={face === "sad" ? 82.4 : 80.4} r="1.6" fill="#fff" />
         </g>
@@ -330,11 +582,11 @@ function Face({ face, eye = "#fff", limb = "#e0a43c" }: { face: Face; eye?: stri
       <g className="a-eyes">
         <circle cx="46" cy="80" r={surprised ? 10 : 9} fill={eye} />
         <circle cx="74" cy="80" r={surprised ? 10 : 9} fill={eye} />
-        <circle cx="47" cy="81" r={surprised ? 3.6 : 5} fill={ink} />
+        <circle cx="47" cy="81" r={surprised ? 3.6 : 5} fill={ink} stroke={iris} strokeWidth="2.8" />
         {face === "wink" ? (
           <path d="M66 81c3-3 10-3 13 0" stroke={ink} strokeWidth="3" strokeLinecap="round" fill="none" />
         ) : (
-          <circle cx="75" cy="81" r={surprised ? 3.6 : 5} fill={ink} />
+          <circle cx="75" cy="81" r={surprised ? 3.6 : 5} fill={ink} stroke={iris} strokeWidth="2.8" />
         )}
         <circle cx="49" cy="78.6" r="2" fill="#fff" />
         <circle cx="45.2" cy="83" r="0.9" fill="#fff" opacity=".8" />

@@ -14,7 +14,7 @@ export default function AlkiCloset({ ctx }: { ctx: Ctx }) {
   const { k, toast } = ctx;
   const { state } = k;
   const look = lookOf(state.settings);
-  const [slot, setSlot] = useState<Slot>("head");
+  const [slot, setSlot] = useState<Slot>("buddy");
   const list = badges(state);
   const earned = new Set(list.filter((b) => b.earned).map((b) => b.id));
   const unlockedCount = ITEMS.filter((i) => isUnlocked(i, earned)).length;
@@ -30,8 +30,9 @@ export default function AlkiCloset({ ctx }: { ctx: Ctx }) {
   }
 
   function surprise() {
-    const next: Look = {};
+    const next: Look = look.buddy ? { buddy: look.buddy } : {};
     for (const s of SLOTS) {
+      if (s.id === "buddy") continue; // keep the chosen animal; only the accessories are shuffled
       const pool = ITEMS.filter((i) => i.slot === s.id && isUnlocked(i, earned));
       // Leave some slots empty so it doesn't always look busy.
       if (pool.length && Math.random() < 0.75) next[s.id] = pool[Math.floor(Math.random() * pool.length)].id;
@@ -59,7 +60,7 @@ export default function AlkiCloset({ ctx }: { ctx: Ctx }) {
           <button className="btn ghost sm" onClick={surprise}>
             <Emoji e="🎲" /> Surprise me
           </button>
-          <button className="btn ghost sm" onClick={() => save({})} disabled={Object.keys(look).length === 0}>
+          <button className="btn ghost sm" onClick={() => save(look.buddy ? { buddy: look.buddy } : {})} disabled={Object.keys(look).filter((x) => x !== "buddy").length === 0}>
             Take off all
           </button>
         </span>
@@ -84,7 +85,7 @@ export default function AlkiCloset({ ctx }: { ctx: Ctx }) {
           ) : (
             <Mascot size={54} look={{ ...plain, [slot]: undefined }} />
           )}
-          <b>None</b>
+          <b>{slot === "buddy" ? "Alki" : "None"}</b>
         </button>
         {items.map((item) => {
           const open = isUnlocked(item, earned);

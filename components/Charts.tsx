@@ -105,6 +105,75 @@ export function DualBars({ days, height = 84, mode = "split" }: { days: { label:
   );
 }
 
+/**
+ * The week at a glance: totals up front (in, out, kept), then one pair of bars per day on a shared,
+ * true-to-scale axis. Today is selected by default and shows its exact amounts underneath, so nothing
+ * needs a hidden tap to be understood. Green = money in, orange = money out (also marked by arrows).
+ */
+export function WeekFlow({ days, height = 140 }: { days: { label: string; full?: string; income: number; expense: number }[]; height?: number }) {
+  const last = days.length - 1;
+  const [sel, setSel] = useState<number>(last);
+  const peak = Math.max(1, ...days.flatMap((d) => [d.income, d.expense]));
+  const maxOut = Math.max(0, ...days.map((d) => d.expense));
+  // One big day (a salary) shouldn't flatten everything else: the scale stops at about 3x the biggest
+  // spending day, and a bar that runs past it is cut off with a break mark and its amount written on top.
+  const max = maxOut > 0 ? Math.min(peak, maxOut * 3) : peak;
+  const totIn = days.reduce((t, d) => t + d.income, 0);
+  const totOut = days.reduce((t, d) => t + d.expense, 0);
+  const net = totIn - totOut;
+  const over = (v: number) => v > max * 1.001;
+  const h = (v: number) => (v > 0 ? `${Math.min(100, Math.max(5, (v / max) * 100))}%` : "0%");
+  const d = days[sel] ?? days[last];
+  return (
+    <div className="weekflow">
+      <div className="wf-tot">
+        <div className="in">
+          <small>↑ In</small>
+          <b className="num">{fmt(totIn)}</b>
+        </div>
+        <div className="out">
+          <small>↓ Out</small>
+          <b className="num">{fmt(totOut)}</b>
+        </div>
+        <div className={net >= 0 ? "net pos" : "net neg"}>
+          <small>Kept</small>
+          <b className="num">
+            {net >= 0 ? "+" : "−"}
+            {fmt(Math.abs(net))}
+          </b>
+        </div>
+      </div>
+      <div className="wf-chart" style={{ height }} role="group" aria-label="Money in and out for each of the last 7 days. Select a day for its amounts.">
+        {days.map((x, i) => (
+          <button
+            key={i}
+            type="button"
+            className={`wf-day${sel === i ? " sel" : ""}${i === last ? " today" : ""}`}
+            aria-pressed={sel === i}
+            aria-label={`${x.full ?? x.label}: in ${fmt(x.income)}, out ${fmt(x.expense)}`}
+            onClick={() => setSel(i)}
+          >
+            <span className="wf-vals" aria-hidden="true">
+              <em className="in">{x.income > 0 ? fmtShort(x.income) : ""}</em>
+              <em className="out">{x.expense > 0 ? fmtShort(x.expense) : ""}</em>
+            </span>
+            <span className="wf-bars">
+              <i className={`in${over(x.income) ? " cut" : ""}`} style={{ height: h(x.income) }} />
+              <i className={`out${over(x.expense) ? " cut" : ""}`} style={{ height: h(x.expense) }} />
+            </span>
+            <span className="wf-lbl">{x.label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="wf-detail" aria-live="polite">
+        <b>{sel === last ? "Today" : d.full ?? d.label}</b>
+        <span className="in">↑ {fmt(d.income)}</span>
+        <span className="out">↓ {fmt(d.expense)}</span>
+      </div>
+    </div>
+  );
+}
+
 /** Small vertical bars with weekday labels underneath; tap a day for its amount. */
 export function MiniBars({ values, labels, fullLabels, height = 70, highlightLast = true, fitRange = false, showValues = false }: { values: number[]; labels: string[]; fullLabels?: string[]; height?: number; highlightLast?: boolean; fitRange?: boolean; showValues?: boolean }) {
   const [sel, setSel] = useState<number | null>(null);

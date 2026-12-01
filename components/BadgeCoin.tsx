@@ -7,7 +7,28 @@ const METAL: Record<BadgeTier, [string, string, string, string]> = {
   gold: ["#fff4b8", "#f3c431", "#b07a0c", "#6f4704"],
   silver: ["#ffffff", "#cdd5dd", "#808a97", "#434b57"],
   bronze: ["#ffddb8", "#d28d4c", "#8d4d20", "#4f2810"],
+  platinum: ["#f6fcff", "#b9ccd6", "#566f7d", "#3a505c"],
+  diamond: ["#eafcff", "#5ccbe6", "#16688d", "#0d4a68"],
 };
+
+/** The goal flag (icon "flag"), drawn on a 200-unit grid like the coin artwork. */
+function Flag({ fill, edge, hi }: { fill: string; edge: string; hi: string }) {
+  const shapes = (
+    <>
+      <rect x="82" y="64" width="4" height="60" rx="2" />
+      <circle cx="84" cy="62" r="3.6" />
+      <path d="M86 67C98 62 108 75 125 70L125 95C108 100 98 87 86 92Z" />
+      <rect x="66" y="123" width="68" height="8" rx="4" />
+    </>
+  );
+  return (
+    <g transform="translate(0 0)">
+      <g fill={edge} opacity="0.55" transform="translate(1.2,1.6)">{shapes}</g>
+      <g fill={hi} opacity="0.9" transform="translate(-1,-1.2)">{shapes}</g>
+      <g fill={fill}>{shapes}</g>
+    </g>
+  );
+}
 
 const REEDS = Array.from({ length: 72 }, (_, i) => {
   const a = (i / 72) * Math.PI * 2;
@@ -53,9 +74,16 @@ export default function BadgeCoin({ icon, tier, size = 56 }: { icon: string; tie
         {/* soft highlight across the upper left */}
         <path d="M17 38 A36 36 0 0 1 62 15 A44 44 0 0 0 17 38 Z" fill={`url(#${sheen})`} />
       </svg>
-      <span className="badgecoin-ico" style={{ fontSize: size * 0.42, color: edge }}>
-        <Emoji e={icon} />
-      </span>
+      {icon === "flag" ? (
+        // Same stamped look as the emoji icons, drawn as shapes: the flag fills the coin's centre.
+        <svg viewBox="0 0 200 200" width={size} height={size} style={{ position: "absolute", inset: 0 }}>
+          <Flag fill={edge} edge={lo} hi={hi} />
+        </svg>
+      ) : (
+        <span className="badgecoin-ico" style={{ fontSize: size * 0.42, color: edge }}>
+          <Emoji e={icon} />
+        </span>
+      )}
     </span>
   );
 }
