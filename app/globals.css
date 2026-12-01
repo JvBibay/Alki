@@ -2020,3 +2020,22 @@ img, svg, video { max-width: 100%; }
 .wf-detail span { font-weight: 700; font-variant-numeric: tabular-nums; }
 .weekcard { margin-top: 14px; }
 .weekcard > .card { margin: 0; padding: 14px; }
+
+/* Scene extras: a lightning flash, the Milky Way, a blinking aircraft light, and a sun glitter on the sea */
+.bs-flash { position: absolute; inset: 0; background: radial-gradient(80% 60% at 70% 20%, rgba(220, 235, 255, 0.55), rgba(220, 235, 255, 0) 70%); opacity: 0; }
+.bs-milky { position: absolute; inset: 0; background: linear-gradient(118deg, rgba(150, 170, 255, 0) 28%, rgba(170, 190, 255, 0.16) 46%, rgba(255, 230, 255, 0.12) 54%, rgba(150, 170, 255, 0) 72%); }
+.bandscene.live .bs-flash { animation: bs-flashing 11s linear infinite; }
+@keyframes bs-flashing { 0%, 86%, 100% { opacity: 0; } 87% { opacity: 1; } 88% { opacity: 0.1; } 89.5% { opacity: 0.8; } 92% { opacity: 0; } }
+.bandscene.live .bs-beacon { animation: bs-blink 2.2s ease-in-out infinite; }
+.bandscene.live .bs-glint { animation: bs-twinkle 3.2s ease-in-out infinite; }
+.bandscene.live .bs-milky { animation: bs-twinkle2 14s ease-in-out infinite; }
+
+/* Layers that slide (clouds, rain, traffic, bokeh) move with a GPU transform and loop by exactly one tile. */
+.bs-slide { will-change: transform; animation: bs-slide var(--dur, 20s) linear infinite; }
+@keyframes bs-slide { to { transform: translate3d(var(--dx, 0), var(--dy, 0), 0); } }
+/* the brighter scenes get a little more shade so white text stays readable */
+.bandscene.bs-fiesta .bs-scrim, .bandscene.bs-beach .bs-scrim { background: linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.3) 50%, rgba(0, 0, 0, 0) 78%), linear-gradient(180deg, rgba(0, 0, 0, 0.26) 0%, rgba(0, 0, 0, 0) 50%); }
+.bs-fade { position: absolute; left: 0; right: 0; pointer-events: none; }
+.bs-fade.bottom { bottom: 0; }
+.bs-fade.top { top: 0; }
+.bs-strip { max-width: none; }
