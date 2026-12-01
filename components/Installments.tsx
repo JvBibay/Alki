@@ -14,12 +14,14 @@ import { Modal } from "./Sheet";
 import Icon from "./Icon";
 import MoneyInput from "./MoneyInput";
 import Emoji from "./Emoji";
+import InstallmentPost from "./InstallmentPost";
 
 export default function Installments({ ctx }: { ctx: Ctx }) {
   const { k, toast, goTab } = ctx;
   const { state } = k;
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Installment | null>(null);
+  const [posting, setPosting] = useState<Installment | null>(null);
   const [showDone, setShowDone] = useState(false);
   const cards = state.accounts.filter((a) => a.kind === "credit" && !a.archived);
   const plans = state.installments ?? [];
@@ -102,10 +104,7 @@ export default function Installments({ ctx }: { ctx: Ctx }) {
             <div className="formrow">
               <button
                 className="btn sm"
-                onClick={() => {
-                  k.postInstallment(p.id);
-                  toast(p.rate > 0 ? `Bill ${p.paid + 1}/${p.months} posted · ${fmtIn(q.interestPart, accCurrency(state, p.acc))} interest added to ${accountName(state.accounts, p.acc)}` : `Bill ${p.paid + 1}/${p.months} posted`);
-                }}
+                onClick={() => setPosting(p)}
               >
                 <Icon name="check" size={16} /> Post bill
               </button>
@@ -148,10 +147,11 @@ export default function Installments({ ctx }: { ctx: Ctx }) {
       )}
 
       <p className="hint">
-        “Post bill” adds that month’s interest to the card so its balance stays right. Tap <Emoji e="✏️" /> to fix typos; entries it logged are corrected too. Pay the card itself as usual with a transfer.
+        “Post bill” asks which account you paid the month from, then records the payment to the card and adds that month’s interest, so the card and your account both stay right. Tap <Emoji e="✏️" /> to fix typos; entries it logged are corrected too.
       </p>
 
       {adding && <InstallmentForm ctx={ctx} cards={cards} onClose={() => setAdding(false)} />}
+      {posting && <InstallmentPost ctx={ctx} plan={posting} onClose={() => setPosting(null)} />}
       {editing && cards.length > 0 && <InstallmentForm ctx={ctx} cards={cards} plan={editing} onClose={() => setEditing(null)} />}
     </>
   );
