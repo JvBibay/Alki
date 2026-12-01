@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useEffect, useState } from "react";
+import { ChangeEvent, FormEvent, useState } from "react";
 import type { Ctx } from "@/lib/ui";
 import type { AccKind, Account } from "@/lib/types";
 import { CARD_COLORS, KIND_LABEL } from "@/lib/types";
@@ -10,7 +10,7 @@ import QrCrop from "./QrCrop";
 import { cleanNumber } from "@/lib/remindercard";
 import { fmt, fmtIn, weekdayFull, weekdayShort } from "@/lib/format";
 import { CURRENCIES, getCurrency } from "@/lib/currency";
-import { DualBars } from "./Charts";
+import { WeekFlow } from "./Charts";
 import { Modal } from "./Sheet";
 import Icon from "./Icon";
 import BankLogo from "./BankLogo";
@@ -54,19 +54,6 @@ export default function Wallet({ ctx }: { ctx: Ctx }) {
   const [locking, setLocking] = useState(false);
   const [deposit, setDeposit] = useState<Account | null>(null);
   const [overview, setOverview] = useState(false);
-  // How the weekly chart is drawn; remembered on this device only.
-  const [weekMode, setWeekModeState] = useState<"split" | "pair">("split");
-  useEffect(() => {
-    try {
-      if (localStorage.getItem("kwenta-weekchart") === "pair") setWeekModeState("pair");
-    } catch {}
-  }, []);
-  const setWeekMode = (m: "split" | "pair") => {
-    setWeekModeState(m);
-    try {
-      localStorage.setItem("kwenta-weekchart", m);
-    } catch {}
-  };
   const dt = debtTotals(state);
   const alkiPx = ALKI_SIZES[state.settings.alkiSize ?? "medium"]?.wallet ?? 82;
 
@@ -79,8 +66,6 @@ export default function Wallet({ ctx }: { ctx: Ctx }) {
     const s = sumRange(state, from, from + DAY);
     return { label: weekdayShort(from), full: weekdayFull(from), income: s.income, expense: s.expense };
   });
-  const weekIn = weekDays.reduce((t, d) => t + d.income, 0);
-  const weekOut = weekDays.reduce((t, d) => t + d.expense, 0);
   const change = weekAgo > 0 && nw.net > 0 ? ((nw.net - weekAgo) / weekAgo) * 100 : 0;
   // Spendable money only (no cards, locked savings, archived or hidden accounts).
   const liquid = countedAccounts(state).filter((a) => a.kind !== "credit" && a.kind !== "locked").reduce((s, a) => s + balanceBase(state, a) - keptBase(state, a), 0);
@@ -168,21 +153,8 @@ export default function Wallet({ ctx }: { ctx: Ctx }) {
       {/* Full width: it used to share a two-column row with a short "Alki's take" card, which left a tall empty box on phones. */}
       <div className="weekcard">
         <div className="card">
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <div className="eyebrow" style={{ flex: "1 1 8rem", minWidth: 0 }}>Income &amp; spending this week</div>
-            <div className="seg small" role="tablist" aria-label="Chart style" style={{ flex: "0 1 auto", maxWidth: "100%", whiteSpace: "nowrap" }}>
-              <button role="tab" aria-selected={weekMode === "split"} onClick={() => setWeekMode("split")}>
-                Above &amp; below
-              </button>
-              <button role="tab" aria-selected={weekMode === "pair"} onClick={() => setWeekMode("pair")}>
-                Side by side
-              </button>
-            </div>
-          </div>
-          <DualBars days={weekDays} mode={weekMode} />
-          <p className="hint" style={{ margin: "2px 0 0" }}>
-            <span><span style={{ color: "var(--chart-in)" }} aria-hidden="true">●</span> In {fmt(weekIn)}</span> · <span><span style={{ color: "var(--chart-out)" }} aria-hidden="true">●</span> Out {fmt(weekOut)}</span>
-          </p>
+          <div className="eyebrow">Last 7 days</div>
+          <WeekFlow days={weekDays} />
         </div>
       </div>
 

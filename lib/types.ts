@@ -225,7 +225,7 @@ export interface Notice {
   at: number;
   read: boolean;
   /** For badges: the badge's tier, so the list can show its coin. */
-  tier?: "bronze" | "silver" | "gold";
+  tier?: "bronze" | "silver" | "gold" | "platinum" | "diamond";
 }
 
 export interface Settings {

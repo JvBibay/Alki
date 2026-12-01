@@ -3,11 +3,12 @@
  * Items unlock by earning badges (see lib/badges.ts); a few are free or seasonal.
  */
 
-export type Slot = "head" | "eyes" | "neck" | "hand" | "scene";
+export type Slot = "buddy" | "head" | "eyes" | "neck" | "hand" | "scene";
 export type Look = Partial<Record<Slot, string>>;
 
 /** `glyph` is the one-color tab icon (components/Icon.tsx); `icon` is the emoji, kept for other uses. */
 export const SLOTS: { id: Slot; label: string; icon: string; glyph: string }[] = [
+  { id: "buddy", label: "Buddy", icon: "🐷", glyph: "paw" },
   { id: "head", label: "Head", icon: "🎩", glyph: "hat" },
   { id: "eyes", label: "Eyes", icon: "👓", glyph: "glasses" },
   { id: "neck", label: "Neck", icon: "🎀", glyph: "bowtie" },
@@ -24,6 +25,13 @@ export interface Item {
 }
 
 export const ITEMS: Item[] = [
+  // Buddy: which alkansya Alki is. "None" is the bamboo Alki; the rest are the animals Filipinos
+  // know best (drawn in components/Mascot.tsx).
+  { id: "baboy", slot: "buddy", name: "Baboy" },
+  { id: "palayok", slot: "buddy", name: "Palayok" },
+  { id: "pusa", slot: "buddy", name: "Pusa", needs: "first" },
+  { id: "aspin", slot: "buddy", name: "Aspin", needs: "streak3" },
+  { id: "kalabaw", slot: "buddy", name: "Kalabaw", needs: "streak7" },
   // Head
   { id: "beanie", slot: "head", name: "Beanie", needs: "streak3" },
   { id: "salakot", slot: "head", name: "Salakot", needs: "streak7" },
