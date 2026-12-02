@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { catColor, catEmoji, catNames } from "@/lib/categories";
 import type { Ctx } from "@/lib/ui";
 import { hasSpeech, listen, parseSentence } from "@/lib/ui";
+import { ConnectionChip } from "./Connection";
 import { accCurrency, forecast, installmentDues, Period, periodRange, streak, sumRange, upcoming, type UpcomingItem } from "@/lib/stats";
 import { accountName, fmt, fmtIn, shortDate } from "@/lib/format";
 import { greeting } from "@/lib/insights";
@@ -189,9 +190,12 @@ export default function Home({ ctx }: { ctx: Ctx }) {
           className="bandalki"
         />
         <div className="bandtop">
-          <button className="streakpill" onClick={() => open({ kind: "streak" })} aria-label={`${st.count} day streak. See badges`}>
-            <Fire size={18} lit={st.loggedToday} /> {st.count}
-          </button>
+          <div className="bandleft">
+            <button className="streakpill" onClick={() => open({ kind: "streak" })} aria-label={`${st.count} day streak. See badges`}>
+              <Fire size={18} lit={st.loggedToday} /> {st.count}
+            </button>
+            <ConnectionChip />
+          </div>
           <HomeMenu ctx={ctx} />
         </div>
         <div className="eyebrow" data-avoid>
