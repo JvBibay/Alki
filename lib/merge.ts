@@ -60,6 +60,18 @@ function fingerprints<T>(items: Iterable<[string, T]>): Record<string, string> {
   return out;
 }
 
+/**
+ * Whether replacing `before` with `after` would lose a suspicious amount of data: a quarter or more
+ * of the transactions (at least 5), or any account when there are several. Automatic syncs refuse
+ * to apply such a change on their own and ask the user instead.
+ */
+export function shrinks(before: State, after: State): boolean {
+  const lostTxs = before.txs.length - after.txs.length;
+  if (lostTxs >= 5 && lostTxs * 4 >= before.txs.length) return true;
+  const lostAccounts = before.accounts.length - after.accounts.length;
+  return before.accounts.length >= 2 && lostAccounts >= 1 && after.accounts.length * 2 <= before.accounts.length;
+}
+
 /** A fingerprint of every item in this data, to remember as the base for the next merge. */
 export function buildManifest(s: State): Manifest {
   const m: Manifest = {};

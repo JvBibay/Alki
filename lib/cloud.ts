@@ -99,17 +99,42 @@ export async function passphraseWorks(passphrase: string): Promise<boolean> {
   }
 }
 
-/** Downloads and decrypts the snapshot, with the cloud time it came from. */
-export async function pullSnapshot(passphrase: string): Promise<{ state: State; updatedAt: string }> {
-  const row = await fetchSealed();
-  if (!row) throw new Error("There’s no cloud backup for this account yet.");
+async function openRow(passphrase: string, data: Parameters<typeof openWithPassword>[1]): Promise<State> {
   let text: string;
   try {
-    text = await openWithPassword(passphrase, row.data);
+    text = await openWithPassword(passphrase, data);
   } catch {
     throw new Error("Wrong sync passphrase, or the backup is damaged.");
   }
   const next = normalize(JSON.parse(text));
   if (!next) throw new Error("The cloud backup couldn’t be read.");
-  return { state: next, updatedAt: row.updated_at };
+  return next;
+}
+
+/** Downloads and decrypts the snapshot, with the cloud time it came from. */
+export async function pullSnapshot(passphrase: string): Promise<{ state: State; updatedAt: string }> {
+  const row = await fetchSealed();
+  if (!row) throw new Error("There’s no cloud backup for this account yet.");
+  return { state: await openRow(passphrase, row.data), updatedAt: row.updated_at };
+}
+
+/**
+ * Earlier copies of the backup, newest first. The database keeps one whenever the backup is overwritten
+ * (about hourly, and right away if the new one is much smaller), so a bad sync can be undone.
+ * Needs scripts/snapshot-history.sql; without it the list is simply empty.
+ */
+export async function listHistory(): Promise<{ id: number; savedAt: string }[]> {
+  const user_id = await currentUserId();
+  const { data, error } = await db().from("snapshot_history").select("id, saved_at").eq("user_id", user_id).order("saved_at", { ascending: false }).limit(15);
+  if (error) return [];
+  return (data ?? []).map((r: { id: number; saved_at: string }) => ({ id: r.id, savedAt: r.saved_at }));
+}
+
+/** Downloads and decrypts one earlier copy. `updatedAt` is when that copy was saved. */
+export async function pullHistory(id: number, passphrase: string): Promise<{ state: State; updatedAt: string }> {
+  const user_id = await currentUserId();
+  const { data, error } = await db().from("snapshot_history").select("data, saved_at").eq("user_id", user_id).eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data || !isSealed(data.data)) throw new Error("That earlier backup isn’t available any more.");
+  return { state: await openRow(passphrase, data.data), updatedAt: data.saved_at };
 }

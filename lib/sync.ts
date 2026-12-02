@@ -4,7 +4,15 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { State } from "./types";
 import { ConflictError, currentUserId, pullSnapshot, pushSnapshot, snapshotTime } from "./cloud";
 import { getSupabase } from "./supabase";
-import { buildManifest, mergeStates, type Manifest } from "./merge";
+import { buildManifest, mergeStates, shrinks, type Manifest } from "./merge";
+
+/** An automatic sync would have made this device's data much smaller, so it stopped and left things as they are. */
+export class ShrinkError extends Error {
+  constructor() {
+    super("The cloud copy has much less data than this device, so Kwenta didn’t replace anything.");
+    this.name = "ShrinkError";
+  }
+}
 
 /* ---------- Sync passphrase: kept for this browser session only ---------- */
 
@@ -182,9 +190,10 @@ export function markRestored(uid: string, at: string, state: State) {
  * let the normal save upload the result. Nothing either device added is lost. The replaced copy
  * stays available under Settings → Undo last import.
  */
-export async function mergeFromCloud(uid: string, pass: string, local: State, apply: (next: State) => Promise<void>): Promise<{ added: number }> {
+export async function mergeFromCloud(uid: string, pass: string, local: State, apply: (next: State) => Promise<void>, auto = false): Promise<{ added: number }> {
   const got = await pullSnapshot(pass);
   const merged = mergeStates(local, got.state, readManifest(uid));
+  if (auto && shrinks(local, merged)) throw new ShrinkError();
   // The cloud copy is now this device's starting point; the merged data goes up as the next save.
   lastPushed = JSON.stringify(got.state);
   await saveBaseline(uid, lastPushed);
@@ -249,16 +258,19 @@ export function useAutoSync(state: State, enabled: boolean, applyRemote?: (next:
         // replaced copy stays available under Settings → Undo last import.
         if (base && now !== base) {
           // Both sides changed: combine them instead of asking which to throw away.
-          await mergeFromCloud(uid, pass, stateRef.current, applyRef.current);
+          await mergeFromCloud(uid, pass, stateRef.current, applyRef.current, true);
           return;
         }
         const got = await pullSnapshot(pass);
+        if (shrinks(stateRef.current, got.state)) throw new ShrinkError();
         // Edits made while downloading must not be overwritten.
         if (!alive || (await fingerprint(JSON.stringify(stateRef.current))) !== now) return;
         markRestored(uid, got.updatedAt, got.state); // before applying, so it isn't uploaded straight back
         await applyRef.current(got.state);
-      } catch {
-        /* offline, signed out or a wrong passphrase: try again at the next check */
+      } catch (err) {
+        // Much less data in the cloud: leave this device alone and let the user decide (Settings → Cloud backup).
+        if (err instanceof ShrinkError) setStatus({ kind: "behind", message: err.message });
+        /* otherwise offline, signed out or a wrong passphrase: try again at the next check */
       } finally {
         pulling.current = false;
       }
@@ -349,7 +361,7 @@ export function useAutoSync(state: State, enabled: boolean, applyRemote?: (next:
           if (applyRef.current && !pulling.current) {
             pulling.current = true;
             try {
-              await mergeFromCloud(uid, pass, stateRef.current, applyRef.current);
+              await mergeFromCloud(uid, pass, stateRef.current, applyRef.current, true);
               merged = true;
             } catch {
               /* fall through to asking */

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalize } from "./store";
-import { buildManifest, mergeStates } from "./merge";
+import { buildManifest, mergeStates, shrinks } from "./merge";
 import type { State, Tx } from "./types";
 
 const tx = (id: string, amount = 100, extra: Partial<Tx> = {}): Tx => ({ id, type: "expense", amount, cat: "Food", note: id, acc: "a1", date: 1_700_000_000_000, ...extra });
@@ -91,4 +91,15 @@ test("a split saved on one device and a new person on the other both survive", (
 test("merging identical data changes nothing", () => {
   const s = make([tx("t1"), tx("t2")]);
   assert.equal(JSON.stringify(mergeStates(s, structuredClone(s), buildManifest(s))), JSON.stringify(s));
+});
+
+test("shrinks: flags a sync that would drop a big share of the data, not small deletions or growth", () => {
+  const many = (n: number) => make(Array.from({ length: n }, (_, i) => tx(`t${i}`)));
+  assert.equal(shrinks(many(100), many(10)), true); // old copy replacing a full one
+  assert.equal(shrinks(many(100), many(60)), true);
+  assert.equal(shrinks(many(100), many(95)), false); // a few deleted elsewhere
+  assert.equal(shrinks(many(3), many(0)), false); // too small to matter
+  assert.equal(shrinks(many(10), many(100)), false); // growth
+  const two = normalize({ accounts: [{ id: "a1", name: "A", opening: 0, kind: "cash", color: "#000" }, { id: "a2", name: "B", opening: 0, kind: "cash", color: "#000" }], txs: [] })!;
+  assert.equal(shrinks(two, make([])), true); // half the accounts gone
 });

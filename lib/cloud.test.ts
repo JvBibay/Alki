@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { ConflictError, deleteSnapshot, passphraseWorks, pullSnapshot, pushSnapshot, snapshotTime } from "./cloud";
+import { ConflictError, deleteSnapshot, listHistory, passphraseWorks, pullHistory, pullSnapshot, pushSnapshot, snapshotTime } from "./cloud";
 import { setSupabaseForTests } from "./supabase";
 import { freshState } from "./store";
 import { balance } from "./stats";
@@ -15,7 +15,26 @@ function fakeSupabase(userId: string | null = "u1") {
     auth: {
       getSession: async () => (userId ? { data: { session: { user: { id: userId } } }, error: null } : { data: { session: null }, error: null }),
     },
-    from(_table: string) {
+    history: [] as { id: number; user_id: string; data: unknown; saved_at: string }[],
+    from(table: string) {
+      if (table === "snapshot_history") {
+        const rows = this.history;
+        return {
+          select: () => {
+            const f: Record<string, unknown> = {};
+            const q = {
+              eq(k: string, v: unknown) {
+                f[k] = v;
+                return q;
+              },
+              order: () => q,
+              limit: async () => ({ data: rows.filter((r) => r.user_id === f.user_id).sort((a, b) => b.saved_at.localeCompare(a.saved_at)), error: null }),
+              maybeSingle: async () => ({ data: rows.find((r) => r.user_id === f.user_id && r.id === f.id) ?? null, error: null }),
+            };
+            return q;
+          },
+        };
+      }
       return {
         insert(row: { user_id: string; data: unknown; updated_at: string }) {
           return {
@@ -149,4 +168,22 @@ test("saving needs a signed-in user, and deleting removes the backup", async () 
   await pushSnapshot(money(), "pw", null);
   await deleteSnapshot();
   assert.equal(await snapshotTime(), null);
+});
+
+test("earlier backups: listed newest first, each opens with the passphrase, and a missing one is refused", async () => {
+  const sb = fakeSupabase();
+  setSupabaseForTests(sb);
+  const full = money();
+  await pushSnapshot(full, "pw", null);
+  // What the database trigger does when the backup is overwritten: keep the replaced copy.
+  const old = sb.rows.get("u1")!;
+  sb.history.push({ id: 1, user_id: "u1", data: old.data, saved_at: "2026-12-01T10:00:00.000Z" });
+  sb.history.push({ id: 2, user_id: "u2", data: old.data, saved_at: "2026-12-01T11:00:00.000Z" }); // someone else's
+  const list = await listHistory();
+  assert.deepEqual(list, [{ id: 1, savedAt: "2026-12-01T10:00:00.000Z" }]);
+  const got = await pullHistory(1, "pw");
+  assert.equal(got.state.txs.length, 2);
+  assert.equal(got.updatedAt, "2026-12-01T10:00:00.000Z");
+  await assert.rejects(pullHistory(1, "typo"), /Wrong sync passphrase/);
+  await assert.rejects(pullHistory(2, "pw"), /isn’t available/); // not this user's
 });
