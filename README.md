@@ -3,6 +3,75 @@
 A budget tracker where you log money by typing (or speaking) a sentence like `grab 250 gcash`,
 or by chatting with **Alki**, Kwenta's little bamboo coin-bank helper.
 
+<p align="center">
+  <img src="docs/media/demo.gif" alt="Kwenta demo: log a sentence, split a Grab order, browse Wallet and Plan, ask Alki" width="260">
+</p>
+
+<p align="center">
+  <a href="docs/media/demo.mp4">Watch the demo in better quality (MP4)</a>
+</p>
+
+## Highlights
+
+- **Log money by talking to it.** Type or say `lunch 180 gcash` and it's filed under the right category and account.
+- **Split a bill, keep your books honest.** Pay a group order on your card, say who owes you what, and only your share counts as your spending.
+- **Track everything in one place.** Cash, e-wallets, banks, credit cards (limits, statements, installments) and locked savings, in any currency.
+- **Knows your sweldo.** A countdown to payday, a safe-to-spend-per-day figure, and a heads-up before bills and card payments are due.
+- **Ask Alki.** "How much did I spend on food this month?" Answers come from your own data and run offline.
+- **Private by design.** Data lives on your device; cloud backup is end-to-end encrypted, and two devices merge instead of overwriting each other.
+- **Installs like an app.** A PWA you can add to your home screen, plus an Android APK.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/media/home.png" width="200" alt="Home"><br><sub>Home</sub></td>
+    <td align="center"><img src="docs/media/split.png" width="200" alt="Split a bill"><br><sub>Split a bill</sub></td>
+    <td align="center"><img src="docs/media/wallet.png" width="200" alt="Wallet"><br><sub>Wallet</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/media/plan.png" width="200" alt="Plan: budgets"><br><sub>Budgets</sub></td>
+    <td align="center"><img src="docs/media/history.png" width="200" alt="History"><br><sub>History</sub></td>
+    <td align="center"><img src="docs/media/alki.png" width="200" alt="Chat with Alki"><br><sub>Ask Alki</sub></td>
+  </tr>
+</table>
+
+## Quick tour
+
+New here? These take a minute each.
+
+### 1. Set up
+Open the app and tap **Get started**. Enter your name, how often you get paid, your first account and its balance, and an optional PIN. You can add more accounts later in **Wallet → Add account**.
+
+### 2. Log an expense
+- **By sentence:** on Home, type in the box (or tap the mic): `lunch 180 gcash`, `salary 18000`, `grab 250`. Tap the arrow. Tap **Undo** in the toast if it guessed wrong.
+- **With the keypad:** tap **Expense**, **Income** or **Transfer**, key in the amount, add a note, pick a category and the account, then **Save**.
+- **From a receipt:** tap **Scan** and Kwenta fills in the total, store and date from a photo.
+
+### 3. Split a bill someone else is paying cash for
+Say you ordered a Grab group order for ₱165.84 on your card, and Kirby will pay ₱71.42 of it in cash.
+1. Tap **Expense**, key in **165.84** and choose your credit card under **Paid with**.
+2. Tick **Split this with friends**.
+3. Tap **Kirby** in **Split with**. Anyone new? Type a name and tap **Add**.
+4. Choose **Custom amounts** and enter **71.42** for Kirby. Your share shows as ₱94.42.
+5. Tap **Save & split**.
+
+Your card is charged the full ₱165.84, but only ₱94.42 counts as your spending, and Kirby is recorded as owing you ₱71.42. When they hand you the cash, record the payment under **Plan → Debts**. If a friend paid and you owe *them*, switch to **Someone else paid**.
+
+### 4. Check where you stand
+- **Wallet** shows net worth and every account. Tap an account for its history, credit limit and statement dates.
+- **Plan** is where you set budgets (daily to yearly), savings goals, bills that repeat, installments and debts.
+- **History** has search, date ranges and filters. Tap any entry to edit or delete it.
+
+### 5. Ask Alki
+Tap **More → Ask Alki** and try *"what's my balance?"*, *"how much did I spend this week on food?"* or *"can I afford 2000?"*. You can log from here too: *"paid 3,421 for my electric bill last Friday"*.
+
+### 6. Use it on two devices
+Sign in under **Settings → Cloud backup** on both devices and use the same sync passphrase. Changes upload on their own. If both devices changed while apart, Kwenta merges them, so entries from either side are kept. See [Security & privacy](#security--privacy).
+
+### 7. Install it
+Add it to your home screen from the browser menu, or sideload the Android APK. See [Android app (APK)](#android-app-apk).
+
+> Some screens (Stats, Installments, Debts) are part of a paid plan; see [Plans](#plans-monthly-annual-lifetime).
+
 ## Features
 
 - **Home**: greeting, Alki's insight of the day, quick log by text or voice, quick actions,
@@ -317,6 +386,16 @@ This is a technical checklist, **not legal advice**. Have a Philippine lawyer or
 - Supabase refuses the exact same email. Run `scripts/signup-guard.sql` once to also refuse other spellings of it (`+tags`, dots in Gmail, capitals, googlemail.com), so one person can't collect many free trials. It only affects new sign-ups; the script ends with a query that lists existing look-alike accounts.
 - Wallet account names must be unique per person (case and spacing ignored), checked in `lib/names.ts`.
 - Display names (Settings → Profile) are personal labels stored on the device, so they are not unique. Making them unique would need public usernames.
+
+## Regenerating the screenshots and demo video
+
+The pictures in `docs/media` are made by a script that opens the app with demo data (no real accounts or amounts):
+
+```bash
+npm run docs:media     # needs Chrome and ffmpeg on your PATH
+```
+
+It writes the screenshots, `demo.mp4` and `demo.gif`. Re-run it after changing the screens they show.
 
 ## Tests
 
