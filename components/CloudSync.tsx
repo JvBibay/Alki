@@ -5,7 +5,7 @@ import type { Session } from "@supabase/supabase-js";
 import type { Ctx } from "@/lib/ui";
 import type { State } from "@/lib/types";
 import { getSupabase } from "@/lib/supabase";
-import { ConflictError, currentUserId, passphraseWorks, pullSnapshot, pushSnapshot, snapshotTime } from "@/lib/cloud";
+import { ConflictError, currentUserId, listHistory, passphraseWorks, pullHistory, pullSnapshot, pushSnapshot, snapshotTime } from "@/lib/cloud";
 import { getSyncAt, lockSync, markRestored, mergeFromCloud, setPassphrase, setSyncAt, usePassphrase, useSyncStatus } from "@/lib/sync";
 import { Modal } from "./Sheet";
 import AuthScreen from "./AuthScreen";
@@ -59,8 +59,9 @@ function Synced({ ctx, email, onClose }: { ctx: Ctx; email: string; onClose: () 
   const [remember, setRemember] = useState(true);
   const [last, setLast] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"" | "unlock" | "push" | "pull" | "merge">("");
-  const [confirmPull, setConfirmPull] = useState<{ state: State; updatedAt: string } | null>(null);
+  const [busy, setBusy] = useState<"" | "unlock" | "push" | "pull" | "merge" | "history">("");
+  const [confirmPull, setConfirmPull] = useState<{ state: State; updatedAt: string; earlier?: boolean } | null>(null);
+  const [history, setHistory] = useState<{ id: number; savedAt: string }[] | null>(null);
   const [conflict, setConflict] = useState(false);
   const access = useAccess();
   const [plans, setPlans] = useState(false);
@@ -139,17 +140,51 @@ function Synced({ ctx, email, onClose }: { ctx: Ctx; email: string; onClose: () 
     }
   }
 
+  /** Lists the earlier copies the cloud kept, so a bad sync can be undone. */
+  async function showHistory() {
+    setBusy("history");
+    setError("");
+    try {
+      setHistory(await listHistory());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn’t load earlier backups.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function pickEarlier(id: number) {
+    if (!stored) return;
+    setBusy("history");
+    setError("");
+    try {
+      setConfirmPull({ ...(await pullHistory(id, stored)), earlier: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn’t open that backup.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   if (confirmPull) {
     return (
       <div className="form">
         <p className="sub">
-          The cloud backup has {confirmPull.state.txs.length} transactions and {confirmPull.state.accounts.length} accounts. It will replace everything currently in Kwenta. You can
-          undo this from Settings → Undo last import.
+          {confirmPull.earlier ? `The backup from ${when(confirmPull.updatedAt)}` : "The cloud backup"} has {confirmPull.state.txs.length} transactions and {confirmPull.state.accounts.length} accounts. It will
+          replace everything currently in Kwenta{confirmPull.earlier ? " and become your cloud backup" : ""}. You can undo this from Settings → Undo last import.
         </p>
         <button
           className="btn"
           onClick={async () => {
             await ctx.k.replaceAll(confirmPull.state);
+            if (confirmPull.earlier) {
+              // Not marked as already uploaded: the next auto-save puts this copy up as the current backup.
+              const now = await snapshotTime();
+              if (now) setSyncAt(await currentUserId(), now);
+              ctx.toast("Restored an earlier backup. Saving it as your current one…");
+              onClose();
+              return;
+            }
             markRestored(await currentUserId(), confirmPull.updatedAt, confirmPull.state);
             setLast(confirmPull.updatedAt);
             ctx.toast("Restored from the cloud.");
@@ -245,6 +280,25 @@ function Synced({ ctx, email, onClose }: { ctx: Ctx; email: string; onClose: () 
           <button className="btn ghost" onClick={pull} disabled={!!busy}>
             <Icon name="download" size={18} /> {busy === "pull" ? "Restoring…" : "Restore from cloud"}
           </button>
+          <button className="btn ghost" onClick={showHistory} disabled={!!busy}>
+            <Icon name="download" size={18} /> {busy === "history" ? "Loading…" : "Earlier backups"}
+          </button>
+          {history && (
+            <div className="card" style={{ padding: 12 }}>
+              {history.length === 0 ? (
+                <p className="sub" style={{ margin: 0 }}>No earlier backups yet. The cloud starts keeping them as your backup is updated.</p>
+              ) : (
+                <>
+                  <p className="sub" style={{ margin: "0 0 8px" }}>Copies the cloud kept before your backup was updated. Pick one to see what it holds before restoring.</p>
+                  {history.map((h) => (
+                    <button key={h.id} className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => pickEarlier(h.id)} disabled={!!busy}>
+                      {when(h.savedAt)}
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
           <button
             className="btn ghost"
             onClick={() => {
