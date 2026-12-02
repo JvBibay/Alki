@@ -298,8 +298,14 @@ export function useAutoSync(state: State, enabled: boolean, applyRemote?: (next:
   const retrigger = useCallback(() => setTick((t) => t + 1), []);
   useEffect(() => {
     kick = retrigger;
-    const online = () => retrigger();
-    const offline = () => setStatus({ kind: "offline" });
+    const online = () => {
+      // Show the catch-up right away instead of "offline" until the save timer fires.
+      if (status.kind === "offline") setStatus({ kind: "syncing" });
+      retrigger();
+    };
+    const offline = () => {
+      if (status.kind !== "off") setStatus({ kind: "offline" }); // nothing to sync when sync isn't on
+    };
     window.addEventListener("online", online);
     window.addEventListener("offline", offline);
     return () => {

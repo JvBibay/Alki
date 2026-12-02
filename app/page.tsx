@@ -24,21 +24,21 @@ import PinRequired from "@/components/PinRequired";
 import { hasPaid, STATS_PAID, useAccess } from "@/lib/plans";
 import ProGate from "@/components/ProGate";
 import { Modal } from "@/components/Sheet";
-import { usePassphrase, useAutoSync, useSetupSkipped, setPassphrase } from "@/lib/sync";
+import { usePassphrase, useAutoSync, useSetupSkipped, setPassphrase, useSyncStatus } from "@/lib/sync";
 import { loginRequired } from "@/lib/session";
 import { passphraseWorks } from "@/lib/cloud";
 import { pullTheme, pushTheme } from "@/lib/themeSync";
 import { applyLook } from "@/lib/themes";
-import OfflineBar from "@/components/OfflineBar";
+import Island from "@/components/Island";
 import Onboarding from "@/components/Onboarding";
 import { accountOnboarded } from "@/lib/onboarded";
 import { reminderPayload, saveReminderData } from "@/lib/reminders";
 import { usePushSync } from "@/lib/push";
 import { useNativeReminders } from "@/lib/nativeReminders";
+import { useLiveStatus } from "@/lib/liveStatus";
 import { cleanupPhotos } from "@/lib/photos";
 import { lookOf } from "@/lib/closet";
 import ClosetSheet from "@/components/ClosetSheet";
-import { EmojiText } from "@/components/Emoji";
 import Notifications from "@/components/Notifications";
 import { addNotices, newBadgeNotices } from "@/lib/notices";
 
@@ -74,6 +74,8 @@ function App() {
   usePushSync(k.state, k.ready && !k.locked);
   // Inside the Android app, the phone itself shows the reminders: keep what is scheduled there current.
   useNativeReminders(k.state, k.ready && !k.locked);
+  const syncState = useSyncStatus();
+  useLiveStatus(k.state, syncState.kind, k.ready && !k.locked);
   // Arrived from a password-reset link (the gate flagged it): open Settings → Account to set a new password.
   useEffect(() => {
     try {
@@ -342,7 +344,6 @@ function App() {
       {splashEl}
       {syncEl}
       {pinEl}
-      <OfflineBar />
       {onboarding && (
         <Onboarding
           ctx={ctx}
@@ -378,31 +379,7 @@ function App() {
       {k.ready && overlay?.kind === "closet" && <ClosetSheet ctx={ctx} />}
       {k.ready && overlay?.kind === "notifications" && <Notifications ctx={ctx} />}
 
-      {toast && (
-        <div id="toast" className="show" role="status" aria-live="polite" key={toast.id}>
-          <span className="tbadge" aria-hidden="true">
-            <Icon name="check" size={16} />
-          </span>
-          <span className="tmsg">
-            <EmojiText text={toast.msg} />
-          </span>
-          {toast.undo && (
-            <button
-              className="tundo"
-              onClick={() => {
-                toast.undo?.();
-                setToast(null);
-              }}
-            >
-              Undo
-            </button>
-          )}
-          <button className="tclose" onClick={() => setToast(null)} aria-label="Dismiss">
-            <Icon name="close" size={14} />
-          </button>
-          <span className="tbar" aria-hidden="true" />
-        </div>
-      )}
+      <Island toast={toast} onDismiss={() => setToast(null)} />
 
       {!overlay && (
         <nav aria-label="Main">

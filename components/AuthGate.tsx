@@ -3,6 +3,7 @@
 import { ReactNode, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
+import Island from "./Island";
 import { clearSessionMeta, ensureSessionMeta, getOwner, hasStoredLogin, loginRequired, sessionExpired, setOwner, storedUserId, touchSession } from "@/lib/session";
 import { wipeLocalData } from "@/lib/store";
 import { clearPassphrase } from "@/lib/sync";
@@ -60,18 +61,26 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       setGate("in");
     };
 
+    // No connection to refresh the login: stay usable offline if a saved login exists. The expiry limits can't be
+    // checked without the server, so they wait until the next time the app is online (apply() enforces them then).
+    const offlineGate = () => {
+      if (!alive) return;
+      const owner = getOwner();
+      const uid = storedUserId();
+      const sameDevice = !owner || !uid || owner === uid;
+      setGate(hasStoredLogin() && sameDevice ? "in" : "out");
+    };
+
     sb.auth
       .getSession()
-      .then(({ data }) => apply(data.session))
-      .catch(() => {
-        // No connection to refresh the login: stay usable offline if a saved login exists and hasn't expired.
-        if (!alive) return;
-        const owner = getOwner();
-        const uid = storedUserId();
-        const sameDevice = !owner || !uid || owner === uid;
-        if (hasStoredLogin() && !sessionExpired() && sameDevice) setGate("in");
-        else setGate("out");
-      });
+      .then(({ data, error }) => {
+        // Offline, a saved login whose short-lived token has run out can't be refreshed, and getSession reports
+        // "no session" with a network error instead of failing. That is not a sign-out.
+        const network = !!error && (!navigator.onLine || error.name === "AuthRetryableFetchError" || /fetch|network/i.test(error.message));
+        if (!data.session && network) return offlineGate();
+        return apply(data.session);
+      })
+      .catch(offlineGate);
 
     const { data } = sb.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") {
@@ -191,6 +200,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   return (
     <div className="authwrap">
+      <Island />
       <div className="authbox">
         <AuthScreen notice={notice} />
         <p className="sub" style={{ textAlign: "center", margin: "0 8px 24px" }}>
