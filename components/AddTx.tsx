@@ -18,7 +18,7 @@ import Icon from "./Icon";
 import BankLogo from "./BankLogo";
 import type { Account } from "@/lib/types";
 import Emoji from "./Emoji";
-import SplitFields, { PeopleList, useSplitState } from "./SplitFields";
+import SplitFields, { PeoplePicker, useSplitState } from "./SplitFields";
 import { equalShares } from "@/lib/debts";
 import { fmt } from "@/lib/format";
 
@@ -440,11 +440,12 @@ export default function AddTx({ ctx, initialType = "expense", edit, autoScan, in
           </div>
           {owedMode && (
             <>
-              <label>
-                Who paid?
-                <input value={payerName} onChange={(e) => setPayerName(e.target.value)} placeholder="e.g. Migs" list="kwenta-people" maxLength={40} />
-              </label>
-              <PeopleList ctx={ctx} />
+              <div>
+                <div className="eyebrow" style={{ marginBottom: 6 }}>
+                  Who paid?
+                </div>
+                <PeoplePicker ctx={ctx} single selected={payerName.trim() ? [payerName.trim()] : []} onChange={(n) => setPayerName(n[0] ?? "")} placeholder="Someone new? Type their name" />
+              </div>
               <div className="formrow">
                 <label>
                   People splitting it

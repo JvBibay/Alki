@@ -55,74 +55,85 @@ export function useSplitState(ctx: Ctx, totalNum: number) {
 }
 export type SplitState = ReturnType<typeof useSplitState>;
 
-/** Names you've used before, so the same person isn't typed three different ways. */
-export function PeopleList({ ctx }: { ctx: Ctx }) {
+/** Everyone you know as tappable avatars (multi or single pick), plus a field for someone new. No browser dropdown. */
+export function PeoplePicker({ ctx, selected, onChange, single = false, placeholder = "Someone new? Type a name" }: { ctx: Ctx; selected: string[]; onChange: (names: string[]) => void; single?: boolean; placeholder?: string }) {
+  const { k } = ctx;
+  const [draft, setDraft] = useState("");
+  const everyone = peopleSummary(k.state);
+  const knownKeys = new Set(everyone.map((p) => p.key));
+  const picked = new Set(selected.map(personKey));
+  // People typed in this session who aren't saved yet still show as tiles.
+  const extra = selected.filter((n) => !knownKeys.has(personKey(n)));
+  const tiles = [
+    ...extra.map((n) => ({ key: personKey(n), name: n, emoji: findProfile(k.state, n)?.emoji, color: findProfile(k.state, n)?.color, label: undefined as string | undefined })),
+    ...everyone.map((p) => ({ key: p.key, name: p.name, emoji: p.profile?.emoji, color: p.color, label: p.label })),
+  ];
+
+  function toggle(name: string) {
+    const on = picked.has(personKey(name));
+    if (single) onChange(on ? [] : [name]);
+    else onChange(on ? selected.filter((x) => personKey(x) !== personKey(name)) : [...selected, name]);
+  }
+  function addNew() {
+    const parts = draft
+      .split(",")
+      .map((x) => x.trim())
+      .filter((x) => x && !picked.has(personKey(x)));
+    if (parts.length) onChange(single ? [parts[0]] : [...selected, ...parts]);
+    setDraft("");
+  }
+
   return (
-    <datalist id="kwenta-people">
-      {peopleSummary(ctx.k.state).map((p) => (
-        <option key={p.key} value={p.name} />
-      ))}
-    </datalist>
+    <div className="ppicker">
+      {tiles.length > 0 && (
+        <div className="pgrid" role="group" aria-label="People">
+          {tiles.map((p) => {
+            const on = picked.has(p.key);
+            return (
+              <button type="button" key={p.key} className={`qperson${on ? " on" : ""}`} aria-pressed={on} onClick={() => toggle(p.name)}>
+                <span className="pavwrap">
+                  <PersonAvatar name={p.name} emoji={p.emoji} color={p.color} label={p.label} size={44} />
+                  {on && <span className="pcheck" aria-hidden="true">✓</span>}
+                </span>
+                <span>{p.name.split(" ").slice(0, 2).join(" ")}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="formrow pnew">
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === ",") {
+              e.preventDefault();
+              addNew();
+            }
+          }}
+          placeholder={placeholder}
+          aria-label="New person’s name"
+          maxLength={40}
+          style={{ flex: 1 }}
+        />
+        <button type="button" className="btn ghost sm" onClick={addNew} disabled={!draft.trim()}>
+          Add
+        </button>
+      </div>
+    </div>
   );
 }
 
 /** Pick the people, say whether you're in it, equal or custom shares, and see who owes what. */
 export default function SplitFields({ s }: { s: SplitState }) {
   const { ctx } = s;
-  const { k } = ctx;
-  const picked = new Set(s.names.map(personKey));
-  const everyone = peopleSummary(k.state);
-  const allPeople = new Map(everyone.map((p) => [p.key, p]));
-  const known = everyone.filter((p) => !picked.has(p.key)).slice(0, 12);
-
   return (
     <>
       <div>
         <div className="eyebrow" style={{ marginBottom: 6 }}>
-          Split with
+          Split with{s.names.length > 0 ? ` · ${s.names.length} picked` : ""}
         </div>
-        <div className="formrow">
-          <input
-            value={s.draft}
-            onChange={(e) => s.setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === ",") {
-                e.preventDefault();
-                s.addName();
-              }
-            }}
-            placeholder="Friend’s name, then Add"
-            list="kwenta-people"
-            aria-label="Friend’s name"
-            style={{ flex: 1 }}
-          />
-          <button type="button" className="btn ghost sm" onClick={s.addName}>
-            Add
-          </button>
-        </div>
-        <PeopleList ctx={ctx} />
-        {s.names.length > 0 && (
-          <div className="chips" style={{ marginTop: 8 }}>
-            {s.names.map((n) => (
-              <button type="button" key={n} className="chip pchipbtn" onClick={() => s.setNames(s.names.filter((x) => x !== n))} aria-label={`Remove ${n}`}>
-                <PersonAvatar name={n} emoji={findProfile(k.state, n)?.emoji} color={findProfile(k.state, n)?.color} label={allPeople.get(personKey(n))?.label} size={22} /> {n} ✕
-              </button>
-            ))}
-          </div>
-        )}
-        {known.length > 0 && (
-          <div className="quickpeople">
-            <span className="eyebrow">Tap to add</span>
-            <div className="chips scroll">
-              {known.map((p) => (
-                <button type="button" key={p.key} className="qperson" onClick={() => s.setNames([...s.names, p.name])}>
-                  <PersonAvatar name={p.name} emoji={p.profile?.emoji} color={p.color} label={p.label} size={40} />
-                  <span>{p.name.split(" ").slice(0, 2).join(" ")}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <PeoplePicker ctx={ctx} selected={s.names} onChange={s.setNames} />
       </div>
       <label className="check">
         <input type="checkbox" checked={s.includeMe} onChange={(e) => s.setIncludeMe(e.target.checked)} />
