@@ -188,6 +188,13 @@ select.chip { padding-right: 8px; }
 .hello { font-size: 1.6rem; font-weight: 900; margin-top: 2px; }
 .streakpill { display: inline-flex; align-items: center; gap: 4px; background: rgba(255, 255, 255, 0.16); color: #fff; font-weight: 800; padding: 7px 12px; border-radius: 99px; }
 .streakpill .fire { margin: -3px 0; }
+.bandleft { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* The connection, right of the streak: offline, syncing, synced. */
+.connchip { display: inline-flex; align-items: center; gap: 6px; background: rgba(0, 0, 0, 0.55); color: #fff; font-weight: 800; font-size: 0.82rem; padding: 7px 12px; border-radius: 99px; white-space: nowrap; animation: islandin 0.35s cubic-bezier(0.2, 1.2, 0.35, 1); }
+.connchip .cdot { width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); animation: islandpulse 1.8s ease-in-out infinite; flex: none; }
+.connchip.sync .cdot { width: 12px; height: 12px; background: transparent; box-shadow: none; border: 2.5px solid rgba(255, 255, 255, 0.3); border-top-color: var(--accent); animation: islandspin 0.8s linear infinite; }
+.connchip.ok .cdot { background: var(--accent); box-shadow: none; animation: none; }
+@media (prefers-reduced-motion: reduce) { .connchip, .connchip .cdot { animation: none; } }
 .networth { margin-top: 6px; position: relative; z-index: 1; }
 .bigmoney { font-size: 2.3rem; font-weight: 900; letter-spacing: -0.03em; line-height: 1.15; margin: 2px 0 8px; }
 .assetsplit { display: flex; gap: 18px; font-size: 0.85rem; opacity: 0.9; }
@@ -542,12 +549,6 @@ nav {
 @keyframes islandspin { to { transform: rotate(360deg); } }
 @keyframes islandpulse { 50% { box-shadow: 0 0 0 7px rgba(245, 158, 11, 0); } }
 /* Inside the Android app the pill sits in the status bar band, around the camera, where the phone's own island is. */
-.island.native.status { top: 4px; min-height: 34px; padding: 3px 12px; font-size: 0.8rem; display: grid; grid-template-columns: 1fr 36px 1fr; align-items: center; gap: 0; min-width: 136px; }
-/* The camera sits in the middle gap, like the phone's own island: the dot on its left, the words on its right. */
-.island.native.status .idot { grid-column: 1; justify-self: start; }
-.island.native.status .imsg { grid-column: 3; justify-self: end; }
-.island.native.status.open { top: calc(env(safe-area-inset-top, 0px) + 2px); display: flex; gap: 8px; }
-.island.native.status.open .imsg { justify-self: auto; }
 .island.native.toast { top: calc(env(safe-area-inset-top, 0px) + 2px); }
 @media (prefers-reduced-motion: reduce) { .island, .island .idot { animation: none; } }
 

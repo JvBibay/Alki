@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
 import Island from "./Island";
+import { ConnectionProvider } from "./Connection";
 import { clearSessionMeta, ensureSessionMeta, getOwner, hasStoredLogin, loginRequired, sessionExpired, setOwner, storedUserId, touchSession } from "@/lib/session";
 import { wipeLocalData } from "@/lib/store";
 import { clearPassphrase } from "@/lib/sync";
@@ -200,7 +201,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   return (
     <div className="authwrap">
-      <Island />
+      <ConnectionProvider>
+        <Island />
+      </ConnectionProvider>
       <div className="authbox">
         <AuthScreen notice={notice} />
         <p className="sub" style={{ textAlign: "center", margin: "0 8px 24px" }}>

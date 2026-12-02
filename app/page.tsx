@@ -30,6 +30,7 @@ import { passphraseWorks } from "@/lib/cloud";
 import { pullTheme, pushTheme } from "@/lib/themeSync";
 import { applyLook } from "@/lib/themes";
 import Island from "@/components/Island";
+import { ConnectionProvider } from "@/components/Connection";
 import Onboarding from "@/components/Onboarding";
 import { accountOnboarded } from "@/lib/onboarded";
 import { reminderPayload, saveReminderData } from "@/lib/reminders";
@@ -340,7 +341,7 @@ function App() {
   }
 
   return (
-    <>
+    <ConnectionProvider>
       {splashEl}
       {syncEl}
       {pinEl}
@@ -379,7 +380,7 @@ function App() {
       {k.ready && overlay?.kind === "closet" && <ClosetSheet ctx={ctx} />}
       {k.ready && overlay?.kind === "notifications" && <Notifications ctx={ctx} />}
 
-      <Island toast={toast} onDismiss={() => setToast(null)} />
+      <Island toast={toast} onDismiss={() => setToast(null)} hideStatus={tab === "home" && !overlay} />
 
       {!overlay && (
         <nav aria-label="Main">
@@ -396,7 +397,7 @@ function App() {
           </div>
         </nav>
       )}
-    </>
+    </ConnectionProvider>
   );
 }
 
