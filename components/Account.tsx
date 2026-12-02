@@ -47,7 +47,7 @@ function describeSync(sync: SyncStatus, unlocked: boolean, last: string | null |
     case "error":
       return { title: "Couldn’t sync", sub: sync.message ? `${sync.message} Retrying soon.` : "Retrying soon.", tone: "bad" };
     case "behind":
-      return { title: "Newer backup found", sub: "Another device saved first. Open Back up now to choose which to keep.", tone: "bad" };
+      return { title: "Newer backup found", sub: "Another device saved first. Open Back up now and tap Merge both devices.", tone: "bad" };
     default: {
       const at = sync.at ?? last;
       return { title: at ? `Synced ${ago(at)}` : "Auto-sync on", sub: at ? new Date(at).toLocaleString() : "Your changes will upload shortly.", tone: "ok" };

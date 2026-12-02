@@ -6,7 +6,7 @@ import type { Ctx } from "@/lib/ui";
 import type { State } from "@/lib/types";
 import { getSupabase } from "@/lib/supabase";
 import { ConflictError, currentUserId, passphraseWorks, pullSnapshot, pushSnapshot, snapshotTime } from "@/lib/cloud";
-import { getSyncAt, lockSync, markRestored, setPassphrase, setSyncAt, usePassphrase, useSyncStatus } from "@/lib/sync";
+import { getSyncAt, lockSync, markRestored, mergeFromCloud, setPassphrase, setSyncAt, usePassphrase, useSyncStatus } from "@/lib/sync";
 import { Modal } from "./Sheet";
 import AuthScreen from "./AuthScreen";
 import Icon from "./Icon";
@@ -59,7 +59,7 @@ function Synced({ ctx, email, onClose }: { ctx: Ctx; email: string; onClose: () 
   const [remember, setRemember] = useState(true);
   const [last, setLast] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"" | "unlock" | "push" | "pull">("");
+  const [busy, setBusy] = useState<"" | "unlock" | "push" | "pull" | "merge">("");
   const [confirmPull, setConfirmPull] = useState<{ state: State; updatedAt: string } | null>(null);
   const [conflict, setConflict] = useState(false);
   const access = useAccess();
@@ -105,6 +105,22 @@ function Synced({ ctx, email, onClose }: { ctx: Ctx; email: string; onClose: () 
     } catch (err) {
       if (err instanceof ConflictError) setConflict(true);
       else setError(err instanceof Error ? err.message : "Couldn’t back up.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function merge() {
+    if (!stored) return;
+    setBusy("merge");
+    setError("");
+    try {
+      await mergeFromCloud(await currentUserId(), stored, ctx.k.state, ctx.k.replaceAll);
+      setConflict(false);
+      ctx.toast("Merged both devices. Saving the combined data…");
+      void refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn’t merge.");
     } finally {
       setBusy("");
     }
@@ -209,9 +225,12 @@ function Synced({ ctx, email, onClose }: { ctx: Ctx; email: string; onClose: () 
                 A newer backup from another device is in the cloud.
               </p>
               <p className="sub" style={{ margin: "6px 0 10px" }}>
-                Restore it to get those changes, or keep this device’s data and overwrite the cloud copy.
+                Merge to keep what both devices added. Or restore the cloud copy, or keep this device’s data and overwrite it.
               </p>
-              <button className="btn" onClick={pull} disabled={!!busy}>
+              <button className="btn" onClick={merge} disabled={!!busy}>
+                {busy === "merge" ? "Merging…" : "Merge both devices"}
+              </button>
+              <button className="btn ghost" style={{ marginTop: 8 }} onClick={pull} disabled={!!busy}>
                 Restore the newer backup
               </button>
               <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => push(true)} disabled={!!busy}>

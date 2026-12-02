@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { State } from "./types";
 import { ConflictError, currentUserId, pullSnapshot, pushSnapshot, snapshotTime } from "./cloud";
 import { getSupabase } from "./supabase";
+import { buildManifest, mergeStates, type Manifest } from "./merge";
 
 /* ---------- Sync passphrase: kept for this browser session only ---------- */
 
@@ -135,11 +136,29 @@ async function fingerprint(json: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
 }
+/** A fingerprint of every item as of the last sync: lets a merge tell "deleted there" from "added here". */
+const manifestKey = (uid: string) => `kwenta-sync-manifest:${uid}`;
+function readManifest(uid: string): Manifest | null {
+  try {
+    return JSON.parse(localStorage.getItem(manifestKey(uid)) || "null");
+  } catch {
+    return null;
+  }
+}
 async function saveBaseline(uid: string, json: string) {
   try {
     localStorage.setItem(hashKey(uid), await fingerprint(json));
   } catch {
     /* ignore */
+  }
+  try {
+    localStorage.setItem(manifestKey(uid), JSON.stringify(buildManifest(JSON.parse(json) as State)));
+  } catch {
+    try {
+      localStorage.removeItem(manifestKey(uid)); // too big or unavailable: merge will then never delete anything
+    } catch {
+      /* ignore */
+    }
   }
 }
 function readBaseline(uid: string): string | null {
@@ -156,6 +175,28 @@ export function markRestored(uid: string, at: string, state: State) {
   lastPushed = JSON.stringify(state);
   void saveBaseline(uid, lastPushed);
   setSyncAt(uid, at);
+}
+
+/**
+ * Both devices changed the data: download the cloud copy, combine it with this device's data, and
+ * let the normal save upload the result. Nothing either device added is lost. The replaced copy
+ * stays available under Settings → Undo last import.
+ */
+export async function mergeFromCloud(uid: string, pass: string, local: State, apply: (next: State) => Promise<void>): Promise<{ added: number }> {
+  const got = await pullSnapshot(pass);
+  const merged = mergeStates(local, got.state, readManifest(uid));
+  // The cloud copy is now this device's starting point; the merged data goes up as the next save.
+  lastPushed = JSON.stringify(got.state);
+  await saveBaseline(uid, lastPushed);
+  try {
+    localStorage.setItem(atKey(uid), got.updatedAt);
+  } catch {
+    /* ignore */
+  }
+  setStatus({ kind: "syncing" });
+  await apply(merged);
+  kick?.();
+  return { added: merged.txs.length - got.state.txs.length };
 }
 
 /** Resolve a "behind" state by choosing this device's data: overwrite the cloud copy. */
@@ -207,8 +248,8 @@ export function useAutoSync(state: State, enabled: boolean, applyRemote?: (next:
         // With no fingerprint (synced before auto-pull existed) the data is taken as unedited; the
         // replaced copy stays available under Settings → Undo last import.
         if (base && now !== base) {
-          // Both sides changed: let the normal save hit the conflict and ask.
-          if (alive) retrigger();
+          // Both sides changed: combine them instead of asking which to throw away.
+          await mergeFromCloud(uid, pass, stateRef.current, applyRef.current);
           return;
         }
         const got = await pullSnapshot(pass);
@@ -297,7 +338,20 @@ export function useAutoSync(state: State, enabled: boolean, applyRemote?: (next:
       } catch (err) {
         forceNext = false;
         if (err instanceof ConflictError) {
-          setStatus({ kind: "behind" });
+          // Another device saved first: combine its data with this device's, then save the result.
+          let merged = false;
+          if (applyRef.current && !pulling.current) {
+            pulling.current = true;
+            try {
+              await mergeFromCloud(uid, pass, stateRef.current, applyRef.current);
+              merged = true;
+            } catch {
+              /* fall through to asking */
+            } finally {
+              pulling.current = false;
+            }
+          }
+          if (!merged) setStatus({ kind: "behind" });
         } else {
           setStatus({ kind: navigator.onLine ? "error" : "offline", message: err instanceof Error ? err.message : undefined });
           // Try again later.
