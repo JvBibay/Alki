@@ -1,3 +1,6 @@
 node_modules
 android
 capacitor.config.json
+
+# Kwenta's own Android sources live in overrides/java (package folder is named "android")
+!/overrides/java/app/kwenta/android/

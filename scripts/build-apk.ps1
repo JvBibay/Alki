@@ -7,6 +7,8 @@
 # shows the latest version and the server pieces (receipt scan API, sign-in) keep working. It needs internet for
 # the first load; after that the site's own offline cache applies. -Url must be your live https address.
 #
+# Live status: android-app\overrides\java holds KwentaLivePlugin (an ongoing notification, shown as a Live Update on
+# Android 16+, for a sync waiting for the network or a payment due today); lib/liveStatus.ts drives it.
 # Reminders: the app's web view cannot show web notifications, so the APK includes Capacitor's Local Notifications
 # plugin and Kwenta (the website) schedules reminders through it (lib/nativeReminders.ts). The notification icon
 # (android-app\overrides\res\drawable\ic_stat_kwenta.xml) is copied into the Android project below.
@@ -85,6 +87,15 @@ if ($iconCode) { Write-Host "Couldn't write the app icon (the APK would use the 
 
 # Our own Android resources (the notification icon), and the version number.
 Copy-Item (Join-Path $app "overrides\res\*") (Join-Path $app "android\app\src\main\res") -Recurse -Force
+# Kwenta's own native code (the live status notification plugin and the activity that registers it), and the
+# permission that lets it show as a Live Update on Android 16+.
+Copy-Item (Join-Path $app "overrides\java\*") (Join-Path $app "android\app\src\main\java") -Recurse -Force
+$manifestFile = Join-Path $app "android\app\src\main\AndroidManifest.xml"
+$manifest = Get-Content $manifestFile -Raw
+if ($manifest -notmatch "POST_PROMOTED_NOTIFICATIONS") {
+  $manifest = $manifest -replace '(<uses-permission android:name="android.permission.INTERNET" />)', "`$1`n    <uses-permission android:name=`"android.permission.POST_PROMOTED_NOTIFICATIONS`" />"
+  Set-Content -Path $manifestFile -Value $manifest -Encoding utf8 -NoNewline
+}
 $gradleFile = Join-Path $app "android\app\build.gradle"
 $gradleText = Get-Content $gradleFile -Raw
 $gradleText = $gradleText -replace 'versionCode \d+', "versionCode $VersionCode"
