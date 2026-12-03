@@ -1,0 +1,177 @@
+"use client";
+
+import { useEffect } from "react";
+import { cloudConfigured, getSupabase } from "./supabase";
+
+/**
+ * "Where you're logged in": each phone or browser adds one row to login_devices (scripts/devices.sql) with a label,
+ * a rough place and the time it was last used. Supabase can't list or end a single session from the app, so
+ * "Sign out" on another device removes its row and that device signs itself out the next time it connects.
+ */
+
+const ID_KEY = "kwenta-device-id";
+const SEEN_KEY = "kwenta-device-seen";
+const PLACE_KEY = "kwenta-device-place";
+const BEAT_MS = 10 * 60_000;
+
+export interface LoginDevice {
+  id: string;
+  name: string;
+  location: string | null;
+  created_at: string;
+  last_active: string;
+}
+
+const get = (k: string) => {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+const set = (k: string, v: string | null) => {
+  try {
+    if (v === null) localStorage.removeItem(k);
+    else localStorage.setItem(k, v);
+  } catch {
+    /* ignore */
+  }
+};
+
+/** A random id for this browser, made once and kept. */
+export function deviceId(): string {
+  let id = get(ID_KEY);
+  if (!id || !/^[0-9a-f-]{36}$/.test(id)) {
+    id = crypto.randomUUID();
+    set(ID_KEY, id);
+  }
+  return id;
+}
+
+/** Forget that this device was listed, so signing in again counts as a new device rather than a removed one. */
+export function forgetDeviceSeen() {
+  set(SEEN_KEY, null);
+}
+
+/** "Chrome (Windows)", "Safari (iPhone)", "Kwenta app (Android)". */
+export function describeDevice(ua = typeof navigator === "undefined" ? "" : navigator.userAgent): string {
+  const os = /iPhone/.test(ua)
+    ? "iPhone"
+    : /iPad/.test(ua)
+      ? "iPad"
+      : /Android/.test(ua)
+        ? "Android"
+        : /Windows/.test(ua)
+          ? "Windows"
+          : /Mac OS X|Macintosh/.test(ua)
+            ? "Mac"
+            : /CrOS/.test(ua)
+              ? "ChromeOS"
+              : /Linux/.test(ua)
+                ? "Linux"
+                : "";
+  const browser = /Edg\//.test(ua)
+    ? "Edge"
+    : /OPR\/|Opera/.test(ua)
+      ? "Opera"
+      : /SamsungBrowser/.test(ua)
+        ? "Samsung Internet"
+        : /Firefox\/|FxiOS/.test(ua)
+          ? "Firefox"
+          : /Chrome\/|CriOS/.test(ua)
+            ? "Chrome"
+            : /Safari\//.test(ua)
+              ? "Safari"
+              : "Browser";
+  const installed = typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
+  const label = installed ? "Kwenta app" : browser;
+  return os ? `${label} (${os})` : label;
+}
+
+/** The rough place, asked of our own server at most once an hour. Empty when offline or unknown. */
+async function place(): Promise<string | null> {
+  try {
+    const cached = JSON.parse(get(PLACE_KEY) || "null");
+    if (cached && Date.now() - cached.at < 3_600_000) return cached.place || null;
+  } catch {
+    /* fall through */
+  }
+  try {
+    const res = await fetch("/api/where", { cache: "no-store" });
+    if (!res.ok) return null;
+    const p = String((await res.json()).place ?? "");
+    set(PLACE_KEY, JSON.stringify({ at: Date.now(), place: p }));
+    return p || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Lists this device (or refreshes its row). Returns false when you removed it from another device. */
+export async function touchDevice(): Promise<boolean> {
+  const sb = getSupabase();
+  if (!sb || typeof navigator === "undefined" || !navigator.onLine) return true;
+  try {
+    const { data, error } = await sb.rpc("touch_login_device", {
+      p_id: deviceId(),
+      p_name: describeDevice(),
+      p_location: await place(),
+      p_seen: get(SEEN_KEY) === "1",
+    });
+    if (error) return true; // not set up yet, or offline: never sign anyone out because of a hiccup
+    if (data === "revoked") return false;
+    set(SEEN_KEY, "1");
+  } catch {
+    /* ignore */
+  }
+  return true;
+}
+
+export async function listDevices(): Promise<LoginDevice[]> {
+  const sb = getSupabase();
+  if (!sb) return [];
+  const { data, error } = await sb.from("login_devices").select("id,name,location,created_at,last_active").order("last_active", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as LoginDevice[];
+}
+
+/** Removes a device from the list; it signs itself out the next time it connects. */
+export async function removeDevice(id: string) {
+  const { error } = await getSupabase()!.from("login_devices").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+/** Clears the whole list (used with "Log out of all devices"). */
+export async function removeAllDevices() {
+  const sb = getSupabase();
+  if (!sb) return;
+  await sb.from("login_devices").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+}
+
+/**
+ * While signed in: keep this device's row fresh, and sign out if it was removed from another device.
+ * `onRevoked` runs once in that case.
+ */
+export function useDeviceHeartbeat(active: boolean, onRevoked: () => void) {
+  useEffect(() => {
+    if (!active || !cloudConfigured()) return;
+    let alive = true;
+    const beat = async () => {
+      if (document.visibilityState !== "visible") return;
+      const ok = await touchDevice();
+      if (alive && !ok) onRevoked();
+    };
+    void beat();
+    const onVisible = () => void beat();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onVisible);
+    const timer = window.setInterval(beat, BEAT_MS);
+    return () => {
+      alive = false;
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onVisible);
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+}

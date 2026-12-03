@@ -317,6 +317,10 @@ asking to install the latest one. Code: `lib/nativeReminders.ts`, `components/Re
 - **Cloud backup access rules.** Run `scripts/snapshots.sql` once in Supabase. The app filters by user id in
   the browser, which is not protection by itself; these row-level rules are what stop one account from
   downloading another's (encrypted) backup. The script ends with queries to check every table.
+- **Where you're logged in.** Run `scripts/devices.sql` once in Supabase. Account → "Where you're logged in" lists
+  each phone/browser with a rough place (city and country from the host's headers, never the IP), when it signed in
+  and when it was last active. "Sign out" on another device removes its row and that device signs itself out the next
+  time it connects (Supabase can't end a single session from the app). "Log out of all devices" revokes every session.
 - **Push safety.** Push addresses are only accepted from real browser push services (Google, Apple, Mozilla,
   Microsoft), checked in the database and again in the sender, so a device record can't make the server call
   arbitrary addresses. The sender compares its secret in constant time and never returns internal errors.

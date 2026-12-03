@@ -11,6 +11,7 @@ import CloudSync from "./CloudSync";
 import { useIsAdmin } from "@/lib/admin";
 import AuthScreen from "./AuthScreen";
 import { clearOwner } from "@/lib/session";
+import { deviceId, listDevices, removeAllDevices, removeDevice, type LoginDevice } from "@/lib/devices";
 import { COMMON_PASSWORD_MESSAGE, isCommonPassword } from "@/lib/passwords";
 import { clearPassphrase, usePassphrase, useSyncStatus, type SyncStatus } from "@/lib/sync";
 
@@ -204,6 +205,99 @@ function NewPassword({ ctx, intro, onDone, signOutAfter = false }: { ctx: Ctx; i
   );
 }
 
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** Phones and browsers signed in to this account: where, since when, and when last used. */
+function Devices({ ctx, onAll }: { ctx: Ctx; onAll: () => void }) {
+  const [list, setList] = useState<LoginDevice[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const me = deviceId();
+
+  const load = () =>
+    listDevices().then(
+      (l) => {
+        setList(l);
+        setFailed(false);
+      },
+      () => setFailed(true),
+    );
+  useEffect(() => {
+    void load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, []);
+
+  async function remove(id: string) {
+    try {
+      await removeDevice(id);
+      setList((l) => l && l.filter((d) => d.id !== id));
+      setConfirm(null);
+      ctx.toast("Device removed. It will sign out the next time it connects.");
+    } catch (err) {
+      ctx.toast(err instanceof Error ? err.message : "Couldn’t remove it.");
+    }
+  }
+
+  return (
+    <div className="card">
+      {failed ? (
+        <p className="sub" style={{ padding: "12px 0" }}>
+          Couldn’t load your devices. Check your connection and try again.
+        </p>
+      ) : !list ? (
+        <p className="sub" style={{ padding: "12px 0" }}>
+          Loading…
+        </p>
+      ) : (
+        list.map((d) => (
+          <div key={d.id} className="row acct-device">
+            <div className="main">
+              <div className="t">
+                {d.name}
+                {d.id === me && <span className="acct-tag acct-current">Current</span>}
+              </div>
+              <div className="s">{d.location || "Location unknown"}</div>
+              <div className="s">
+                Signed in {when(d.created_at)} · Last active {d.id === me ? "now" : when(d.last_active)}
+              </div>
+            </div>
+            {d.id !== me &&
+              (confirm === d.id ? (
+                <div className="acct-devact">
+                  <button className="btn danger" onClick={() => remove(d.id)}>
+                    Sign out
+                  </button>
+                  <button className="btn ghost" onClick={() => setConfirm(null)}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button className="btn ghost acct-devbtn" onClick={() => setConfirm(d.id)}>
+                  Sign out
+                </button>
+              ))}
+          </div>
+        ))
+      )}
+      {list && list.length === 0 && (
+        <p className="sub" style={{ padding: "12px 0" }}>
+          Nothing listed yet. This device will appear in a moment.
+        </p>
+      )}
+      <button className="row rowbtn" onClick={onAll}>
+        <div className="ico">
+          <Icon name="logout" size={20} />
+        </div>
+        <div className="main">
+          <div className="t">Log out of all devices</div>
+          <div className="s">Ends every session, this one included.</div>
+        </div>
+      </button>
+    </div>
+  );
+}
+
 function Signed({ ctx, session, onCloud, onClose }: { ctx: Ctx; session: Session; onCloud: () => void; onClose: () => void }) {
   const isAdmin = useIsAdmin();
   const sb = getSupabase()!;
@@ -232,6 +326,13 @@ function Signed({ ctx, session, onCloud, onClose }: { ctx: Ctx; session: Session
       clearPassphrase(); // stop auto-sync first, so the emptied data can never be uploaded over your backup
       clearOwner(); // the device is clean, so the next account to sign in can start fresh
       ctx.k.eraseEverything(); // wipes this device’s data (and PIN, receipt photos) before leaving
+    }
+    // Take this device (or all of them) off the list while the login still works.
+    try {
+      if (scope === "global") await removeAllDevices();
+      else await removeDevice(deviceId());
+    } catch {
+      /* the list is a convenience; never block signing out */
     }
     const { error } = await sb.auth.signOut({ scope });
     if (error) return setError(error.message);
@@ -304,6 +405,15 @@ function Signed({ ctx, session, onCloud, onClose }: { ctx: Ctx; session: Session
         </div>
       </div>
 
+      <h2>Where you’re logged in</h2>
+      <Devices
+        ctx={ctx}
+        onAll={() => {
+          setOut("global");
+          requestAnimationFrame(() => document.getElementById("acct-danger")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+        }}
+      />
+
       {isAdmin && (
         <>
           <h2>Admin</h2>
@@ -323,7 +433,7 @@ function Signed({ ctx, session, onCloud, onClose }: { ctx: Ctx; session: Session
       )}
 
       <h2>Danger zone</h2>
-      <div className="card acct-danger">
+      <div className="card acct-danger" id="acct-danger">
         {error && <p className="warnt" style={{ margin: "10px 0 0" }}>{error}</p>}
         {confirmDel ? (
           <div className="acct-inline" style={{ paddingTop: 14 }}>
