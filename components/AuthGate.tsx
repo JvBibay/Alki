@@ -8,6 +8,7 @@ import { ConnectionProvider } from "./Connection";
 import { clearSessionMeta, ensureSessionMeta, getOwner, hasStoredLogin, loginRequired, sessionExpired, setOwner, storedUserId, touchSession } from "@/lib/session";
 import { wipeLocalData } from "@/lib/store";
 import { clearPassphrase } from "@/lib/sync";
+import { forgetDeviceSeen, useDeviceHeartbeat } from "@/lib/devices";
 import { applyThemeNow, themeFromMetadata } from "@/lib/themeSync";
 import { RECOVERY_FLAG, RESET_DONE_FLAG } from "./Account";
 import AuthScreen from "./AuthScreen";
@@ -93,6 +94,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       }
       if (event === "SIGNED_OUT") {
         clearSessionMeta();
+        forgetDeviceSeen();
         clearPassphrase();
         try {
           if (sessionStorage.getItem(RESET_DONE_FLAG) === "1") {
@@ -147,6 +149,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       window.clearInterval(timer);
     };
   }, [required, gate]);
+
+  // Keep this device in the "Where you're logged in" list, and leave if it was removed from another device.
+  useDeviceHeartbeat(required && gate === "in", () => {
+    clearSessionMeta();
+    setNotice("This device was signed out from another device. Please sign in again.");
+    void getSupabase()?.auth.signOut();
+  });
 
   if (gate === "in") return <>{children}</>;
   if (gate === "loading") return <div className="authwrap" aria-busy="true" />;

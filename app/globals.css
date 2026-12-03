@@ -1544,6 +1544,12 @@ body.privacy-hide .app, body.privacy-hide .sheet, body.privacy-hide nav { filter
 .acct-danger { border: 1.5px solid color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 4%, var(--card)); }
 .acct-danger .row .ico { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--card)); }
 .acct-danger .row .t { color: var(--warn); }
+.acct-device { align-items: flex-start; }
+.acct-device .s { white-space: normal; }
+.acct-current { margin-left: 8px; vertical-align: middle; }
+.acct-devbtn { width: auto; flex: none; padding: 8px 14px; min-height: 0; }
+.acct-devact { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.acct-devact .btn { width: auto; padding: 8px 14px; min-height: 0; }
 .acct-inline { padding: 4px 0 14px; display: flex; flex-direction: column; gap: 10px; }
 .acct-inline .form { padding: 0; }
 .acct-signin .form { padding: 14px 0; }

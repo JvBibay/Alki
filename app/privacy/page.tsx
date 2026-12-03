@@ -38,6 +38,10 @@ export default function Page() {
           <b>Push reminders (optional):</b> a device address from your browser’s push service and the times to wake it. The reminders’ contents are never sent to us.
         </li>
         <li>
+          <b>Signed-in devices:</b> for the “Where you’re logged in” list, a label for each phone or browser (like “Chrome (Windows)”), a rough place (city and country, never your
+          IP address) and when it was last used. Nothing about your money.
+        </li>
+        <li>
           <b>Technical data:</b> like any website, our host sees your IP address and basic request details in short-lived logs, used for security and to prevent abuse.
         </li>
       </ul>
