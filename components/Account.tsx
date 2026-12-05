@@ -11,7 +11,7 @@ import CloudSync from "./CloudSync";
 import { useIsAdmin } from "@/lib/admin";
 import AuthScreen from "./AuthScreen";
 import { clearOwner } from "@/lib/session";
-import { deviceId, listDevices, removeAllDevices, removeDevice, type LoginDevice } from "@/lib/devices";
+import { deviceId, listDevices, listLoginHistory, removeAllDevices, removeDevice, type LoginDevice, type LoginRecord } from "@/lib/devices";
 import { COMMON_PASSWORD_MESSAGE, isCommonPassword } from "@/lib/passwords";
 import { clearPassphrase, usePassphrase, useSyncStatus, type SyncStatus } from "@/lib/sync";
 
@@ -298,6 +298,53 @@ function Devices({ ctx, onAll }: { ctx: Ctx; onAll: () => void }) {
   );
 }
 
+/** A short history of when and where the account was signed in, including devices that were since signed out. */
+function RecentSignIns() {
+  const [list, setList] = useState<LoginRecord[] | null | undefined>(undefined);
+  const me = deviceId();
+  useEffect(() => {
+    let alive = true;
+    listLoginHistory().then(
+      (r) => alive && setList(r),
+      () => alive && setList(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  // Not set up on the server yet (or offline): leave the section out instead of showing an error.
+  if (list === undefined || list === null) return null;
+  const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return (
+    <>
+      <h2>Recent sign-ins</h2>
+      <div className="card">
+        {list.length === 0 ? (
+          <p className="sub" style={{ padding: "12px 0" }}>
+            Nothing recorded yet. Each new sign-in will show up here.
+          </p>
+        ) : (
+          list.map((r, i) => (
+            <div key={r.id} className="row acct-device">
+              <div className="main">
+                <div className="t">
+                  {r.name}
+                  {i === 0 && r.device_id === me && <span className="acct-tag acct-current">This device</span>}
+                </div>
+                <div className="s">{r.location || "Location unknown"}</div>
+                <div className="s">Signed in {when(r.signed_in_at)}</div>
+              </div>
+            </div>
+          ))
+        )}
+        <p className="sub" style={{ padding: "10px 0 2px" }}>
+          Don’t recognize one? Choose “Log out of all devices” above, then change your password.
+        </p>
+      </div>
+    </>
+  );
+}
+
 function Signed({ ctx, session, onCloud, onClose }: { ctx: Ctx; session: Session; onCloud: () => void; onClose: () => void }) {
   const isAdmin = useIsAdmin();
   const sb = getSupabase()!;
@@ -416,6 +463,8 @@ function Signed({ ctx, session, onCloud, onClose }: { ctx: Ctx; session: Session
           requestAnimationFrame(() => document.getElementById("acct-danger")?.scrollIntoView({ behavior: "smooth", block: "center" }));
         }}
       />
+
+      <RecentSignIns />
 
       {isAdmin && (
         <>
