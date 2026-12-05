@@ -8,7 +8,7 @@ import { ConnectionProvider } from "./Connection";
 import { clearSessionMeta, ensureSessionMeta, getOwner, hasStoredLogin, loginRequired, sessionExpired, setOwner, storedUserId, touchSession } from "@/lib/session";
 import { wipeLocalData } from "@/lib/store";
 import { clearPassphrase } from "@/lib/sync";
-import { forgetDeviceSeen, removeAllDevices, useDeviceHeartbeat, type LoginDevice } from "@/lib/devices";
+import { announce, forgetDeviceSeen, removeAllDevices, useDeviceHeartbeat, type LoginDevice } from "@/lib/devices";
 import { applyThemeNow, themeFromMetadata } from "@/lib/themeSync";
 import { RECOVERY_FLAG, RESET_DONE_FLAG } from "./Account";
 import AuthScreen from "./AuthScreen";
@@ -159,7 +159,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       setNotice("This account signed in on another device (or removed this one), so you were signed out here. Please sign in again.");
       void getSupabase()?.auth.signOut();
     },
-    (d) => setNewDevs((cur) => [...cur, ...d.filter((x) => !cur.some((c) => c.id === x.id))]),
+    (d) => {
+      announce({ kind: "new", names: d.map((x) => [x.name, x.location].filter(Boolean).join(" · ")) });
+      setNewDevs((cur) => [...cur, ...d.filter((x) => !cur.some((c) => c.id === x.id))]);
+    },
   );
 
   async function notMe() {

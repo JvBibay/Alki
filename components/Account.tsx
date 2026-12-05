@@ -320,6 +320,9 @@ function Signed({ ctx, session, onCloud, onClose }: { ctx: Ctx; session: Session
   const view = describeSync(sync, !!pass, last);
 
   const [out, setOut] = useState<null | "local" | "global">(null);
+  /** Erasing can't be undone, so it asks a second time and needs the word ERASE typed. */
+  const [erasing, setErasing] = useState(false);
+  const [erasePhrase, setErasePhrase] = useState("");
   async function finishSignOut(erase: boolean) {
     const scope = out === "global" ? "global" : "local";
     if (erase) {
@@ -480,10 +483,29 @@ function Signed({ ctx, session, onCloud, onClose }: { ctx: Ctx; session: Session
             <button className="btn" onClick={() => finishSignOut(false)}>
               Keep my data on this device
             </button>
-            <button className="btn danger" onClick={() => finishSignOut(true)}>
-              Erase data from this device
-            </button>
-            <button className="btn ghost" onClick={() => setOut(null)}>
+            {erasing ? (
+              <>
+                <p className="warnt">
+                  This permanently deletes everything on this device, including your PIN and receipt photos. It can’t be undone. Type ERASE to confirm.
+                </p>
+                <input className="input" value={erasePhrase} onChange={(e) => setErasePhrase(e.target.value)} placeholder="ERASE" autoCapitalize="characters" autoComplete="off" aria-label="Type ERASE to confirm" />
+                <button className="btn danger" disabled={erasePhrase.trim().toUpperCase() !== "ERASE"} onClick={() => finishSignOut(true)}>
+                  Erase and sign out
+                </button>
+              </>
+            ) : (
+              <button className="btn ghost" onClick={() => setErasing(true)}>
+                Erase data from this device…
+              </button>
+            )}
+            <button
+              className="btn ghost"
+              onClick={() => {
+                setOut(null);
+                setErasing(false);
+                setErasePhrase("");
+              }}
+            >
               Cancel
             </button>
           </div>

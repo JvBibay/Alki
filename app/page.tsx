@@ -42,6 +42,8 @@ import { lookOf } from "@/lib/closet";
 import ClosetSheet from "@/components/ClosetSheet";
 import Notifications from "@/components/Notifications";
 import { addNotices, newBadgeNotices } from "@/lib/notices";
+import type { DeviceEvent } from "@/lib/devices";
+import { freshAlerts } from "@/lib/alerts";
 
 interface ToastMsg {
   msg: string;
@@ -297,6 +299,34 @@ function App() {
   // Badges: announce each newly earned one once (toast + Notifications list, and a phone notification if allowed).
   const { updateSettings: saveSettings } = k;
   const noticeState = k.state;
+
+  // Alerts: payments due, budgets nearly used, balances to check, trial ending. Each is added to Notifications once.
+  useEffect(() => {
+    if (!k.ready || k.locked || needsOnboarding) return;
+    const found = freshAlerts(noticeState, access.loaded ? access : null);
+    if (!found) return;
+    saveSettings({ alertsSeen: found.seen, notices: addNotices(noticeState.settings.notices, found.notices) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k.ready, k.locked, needsOnboarding, noticeState, saveSettings, access.loaded, access.until]);
+
+  // Sign-ins: a new device signed in, or this one signed the others out. Recorded in Notifications.
+  const noticesRef = useRef(noticeState.settings.notices);
+  useEffect(() => {
+    noticesRef.current = noticeState.settings.notices;
+  }, [noticeState]);
+  useEffect(() => {
+    const on = (ev: Event) => {
+      const { kind, names } = (ev as CustomEvent<DeviceEvent>).detail;
+      const list = names.join("; ");
+      const text = kind === "kicked" ? `You signed in here, so these were signed out: ${list}.` : `New sign-in to your account: ${list}. If it wasn’t you, log out of all devices and change your password.`;
+      const title = kind === "kicked" ? "Signed out your other device" : "New sign-in to your account";
+      saveSettings({ notices: addNotices(noticesRef.current, [{ id: `sec-${Date.now()}`, kind: "security", icon: "shield", title, text, at: Date.now(), read: false }]) });
+      ctx.toast(title);
+    };
+    window.addEventListener("kwenta-device-event", on);
+    return () => window.removeEventListener("kwenta-device-event", on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saveSettings]);
   useEffect(() => {
     if (!k.ready || k.locked || needsOnboarding) return;
     const found = newBadgeNotices(noticeState);

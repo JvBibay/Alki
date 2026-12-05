@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react";
 import type { Ctx } from "@/lib/ui";
 import Sheet from "./Sheet";
 import BadgeCoin from "./BadgeCoin";
+import Icon from "./Icon";
+import Emoji from "./Emoji";
 import { unreadCount } from "@/lib/notices";
 
 function when(at: number): string {
@@ -34,7 +36,7 @@ export default function Notifications({ ctx }: { ctx: Ctx }) {
       {list.length === 0 ? (
         <div className="card">
           <p className="sub" style={{ padding: "14px 0" }}>
-            Nothing yet. When you earn a badge, it shows up here.
+            Nothing yet. Badges, payments due, budgets, balance checks and sign-ins show up here.
           </p>
         </div>
       ) : (
@@ -43,7 +45,7 @@ export default function Notifications({ ctx }: { ctx: Ctx }) {
             {list.map((n) => (
               <div key={n.id} className={`row noticerow${wasUnread.current.has(n.id) ? " unread" : ""}`}>
                 <span className="bico">
-                  <BadgeCoin icon={n.icon} tier={n.tier ?? "bronze"} size={44} />
+                  {n.kind === "security" ? <Icon name="shield" size={30} /> : n.kind === "alert" ? <span style={{ fontSize: 28 }}><Emoji e={n.icon} /></span> : <BadgeCoin icon={n.icon} tier={n.tier ?? "bronze"} size={44} />}
                 </span>
                 <div className="main">
                   <div className="t">{n.title}</div>
