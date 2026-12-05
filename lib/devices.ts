@@ -202,6 +202,23 @@ export async function listDevices(): Promise<LoginDevice[]> {
   return (data ?? []) as LoginDevice[];
 }
 
+export interface LoginRecord {
+  id: number;
+  device_id: string;
+  name: string;
+  location: string | null;
+  signed_in_at: string;
+}
+
+/** The recent sign-ins the server recorded (newest first), or null when the history isn't set up (scripts/login-history.sql). */
+export async function listLoginHistory(): Promise<LoginRecord[] | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+  const { data, error } = await sb.from("login_history").select("id,device_id,name,location,signed_in_at").order("signed_in_at", { ascending: false }).limit(20);
+  if (error) return null;
+  return (data ?? []) as LoginRecord[];
+}
+
 /** Removes a device from the list; it signs itself out the next time it connects. */
 export async function removeDevice(id: string) {
   const { error } = await getSupabase()!.from("login_devices").delete().eq("id", id);
