@@ -10,7 +10,7 @@ export type Overlay =
   | { kind: "stats" }
   | { kind: "chat" }
   | { kind: "add"; type?: TxType; edit?: Tx; scan?: boolean; /** Start with this account selected. */ acc?: string }
-  | { kind: "settings" }
+  | { kind: "settings"; /** Open straight onto this part (e.g. from a notification), instead of the top of Settings. */ open?: "account" | "plans" }
   | { kind: "streak" }
   | { kind: "recap"; y: number; m: number }
   | { kind: "closet" }

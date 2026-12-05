@@ -39,7 +39,7 @@ export function alertNotices(state: State, access: Access | null, now = Date.now
   }
 
   if (access && access.until && trialEndingSoon(access, now)) {
-    out.push(mk(`trial-${access.until}`, "⏳", "Free trial ending", `Your trial ends in ${daysLeft(access.until, now)}. Choose a plan to keep everything open.`, "settings"));
+    out.push(mk(`trial-${access.until}`, "⏳", "Free trial ending", `Your trial ends in ${daysLeft(access.until, now)}. Choose a plan to keep everything open.`, "plans"));
   }
 
   return out.slice(0, MAX_PER_RUN);
