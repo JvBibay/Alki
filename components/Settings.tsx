@@ -165,7 +165,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
             </div>
             <div className="main">
               <div className="t">Notifications</div>
-              <div className="s">{unread > 0 ? `${unread} new · badges you’ve earned` : "Badges you’ve earned show up here"}</div>
+              <div className="s">{unread > 0 ? `${unread} new` : "Nothing new"} · badges, payments, budgets and sign-ins</div>
             </div>
             {unread > 0 && <span className="newdot">{unread}</span>}
             <Icon name="chevron" size={18} />
