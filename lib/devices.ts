@@ -13,6 +13,7 @@ const ID_KEY = "kwenta-device-id";
 const SEEN_KEY = "kwenta-device-seen";
 const PLACE_KEY = "kwenta-device-place";
 const KNOWN_KEY = "kwenta-devices-known";
+const REPLACED_KEY = "kwenta-replaced-by";
 const BEAT_MS = 10 * 60_000;
 const WATCH_MS = 15_000;
 
@@ -110,13 +111,41 @@ async function place(): Promise<string | null> {
 }
 
 export interface DeviceEvent {
-  kind: "kicked" | "new";
+  kind: "kicked" | "new" | "replaced";
   names: string[];
 }
 
 /** Tells the app (which owns the Notifications list) that something happened to the device list. */
 export function announce(e: DeviceEvent) {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent<DeviceEvent>("kwenta-device-event", { detail: e }));
+}
+
+/**
+ * Called by a device that was just signed out by another sign-in: who it was and when ("Chrome (Android) · Manila, 3:05 PM"),
+ * read while the login still works. Remembered so it can be shown in Notifications after the next sign-in.
+ */
+export async function whoReplacedMe(): Promise<string> {
+  let text = "";
+  try {
+    const { data } = await getSupabase()!.auth.getUser();
+    const m = data.user?.user_metadata?.last_signin as { who?: string; at?: number } | undefined;
+    if (m?.who && typeof m.at === "number") {
+      const when = new Date(m.at).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      text = `${m.who}, ${when}`;
+    }
+  } catch {
+    /* offline: say it without the details */
+  }
+  set(REPLACED_KEY, text || "another device");
+  return text;
+}
+
+/** After signing in again: tell Notifications who replaced this device while it was away (once). */
+export function announceReplaced() {
+  const who = get(REPLACED_KEY);
+  if (!who) return;
+  set(REPLACED_KEY, null);
+  announce({ kind: "replaced", names: [who] });
 }
 
 /** A cheap read-only check: false only when this device was listed before and its row is now gone. */
@@ -151,7 +180,12 @@ export async function touchDevice(): Promise<boolean> {
       const me = deviceId();
       const { data: others } = await sb.from("login_devices").select("name,location").neq("id", me);
       await sb.from("login_devices").delete().neq("id", me);
-      if (others?.length) announce({ kind: "kicked", names: others.map((d) => [d.name, d.location].filter(Boolean).join(" · ")) });
+      if (others?.length) {
+        announce({ kind: "kicked", names: others.map((d) => [d.name, d.location].filter(Boolean).join(" · ")) });
+        // Leave a note on the account so the device that was just signed out can say who did it.
+        const label = [describeDevice(), await place()].filter(Boolean).join(" · ");
+        await sb.auth.updateUser({ data: { last_signin: { who: label, at: Date.now() } } });
+      }
     }
     set(SEEN_KEY, "1");
   } catch {
@@ -214,10 +248,17 @@ export async function checkNewDevices(): Promise<LoginDevice[]> {
  * While signed in: keep this device's row fresh, and sign out if it was removed from another device.
  * `onRevoked` runs once in that case. `onNewDevices` gets any device that signed in since this one last looked.
  */
-export function useDeviceHeartbeat(active: boolean, onRevoked: () => void, onNewDevices?: (d: LoginDevice[]) => void) {
+export function useDeviceHeartbeat(active: boolean, onRevokedOnce: () => void, onNewDevices?: (d: LoginDevice[]) => void) {
   useEffect(() => {
     if (!active || !cloudConfigured()) return;
     let alive = true;
+    // Realtime, the quick check and the heartbeat can all notice at once; react only the first time.
+    let fired = false;
+    const onRevoked = () => {
+      if (fired) return;
+      fired = true;
+      onRevokedOnce();
+    };
     const beat = async () => {
       if (document.visibilityState !== "visible") return;
       const ok = await touchDevice();
@@ -226,6 +267,7 @@ export function useDeviceHeartbeat(active: boolean, onRevoked: () => void, onNew
       const fresh = await checkNewDevices();
       if (alive && fresh.length) onNewDevices(fresh);
     };
+    announceReplaced();
     void beat();
     const onVisible = () => void beat();
     document.addEventListener("visibilitychange", onVisible);
