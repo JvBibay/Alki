@@ -2110,3 +2110,9 @@ img, svg, video { max-width: 100%; }
 /* Notification rows are buttons that open what they are about; let long text wrap. */
 .noticerow { text-align: left; width: 100%; }
 .noticerow .main .s { white-space: normal; }
+
+/* Live sky: clouds drift slowly, some stars twinkle (only while the scene is allowed to move) */
+@keyframes ls-drift { from { translate: -2% 0; } to { translate: 2% 0; } }
+@keyframes ls-tw { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+.bandscene.live .ls-drift { will-change: translate; animation: ls-drift 70s ease-in-out infinite alternate; }
+.bandscene.live .ls-tw { animation: ls-tw 3.6s ease-in-out infinite; }

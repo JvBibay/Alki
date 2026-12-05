@@ -52,3 +52,21 @@ test("the live sky is the default, a chosen scene wins, and 'none' means taken o
   assert.equal(sceneOf({ scene: "beach" }), "beach");
   assert.equal(sceneOf({ scene: "none" }), undefined);
 });
+
+import { lightLevel, moonPhase } from "./daylight";
+
+test("daylight ramps from 0 at night to 1 at midday and back", () => {
+  assert.equal(lightLevel(2), 0);
+  assert.equal(lightLevel(12), 1);
+  assert.equal(lightLevel(23), 0);
+  assert.ok(lightLevel(6) > 0 && lightLevel(6) < 1);
+  assert.ok(lightLevel(18.5) > 0 && lightLevel(18.5) < 1);
+});
+
+test("the moon phase matches known new and full moons", () => {
+  const full = moonPhase(new Date(Date.UTC(2025, 11, 4, 23, 14)));
+  assert.ok(Math.abs(full.age - 0.5) < 0.03, `full moon age ${full.age}`);
+  const nu = moonPhase(new Date(Date.UTC(2025, 11, 20, 1, 43)));
+  assert.ok(nu.age < 0.03 || nu.age > 0.97, `new moon age ${nu.age}`);
+  assert.equal(moonPhase(new Date(Date.UTC(2025, 11, 12))).waxing, false);
+});

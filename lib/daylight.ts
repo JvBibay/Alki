@@ -54,18 +54,45 @@ const KEYS: [number, Sky][] = [
   [24, sky("#030818", "#0b1a4c", "#1d3a86")],
 ];
 
-const mix = (a: Rgb, b: Rgb, t: number): Rgb => [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t)) as Rgb;
-const css = (c: Rgb) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+export const mixRgb = (a: Rgb, b: Rgb, t: number): Rgb => [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t)) as Rgb;
+export const rgbCss = (c: Rgb, alpha = 1) => (alpha === 1 ? `rgb(${c[0]}, ${c[1]}, ${c[2]})` : `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${alpha})`);
 
-/** The three sky colors (top, middle, bottom) at this hour. */
-export function skyColors(hour: number): [string, string, string] {
+/** The three sky colors (top, middle, bottom) at this hour, as numbers. */
+export function skyRgb(hour: number): Sky {
   const h = ((hour % 24) + 24) % 24;
   let i = 0;
   while (i < KEYS.length - 2 && h >= KEYS[i + 1][0]) i++;
   const [h0, s0] = KEYS[i];
   const [h1, s1] = KEYS[i + 1];
   const t = h1 === h0 ? 0 : (h - h0) / (h1 - h0);
-  return [0, 1, 2].map((n) => css(mix(s0[n], s1[n], t))) as [string, string, string];
+  return [mixRgb(s0[0], s1[0], t), mixRgb(s0[1], s1[1], t), mixRgb(s0[2], s1[2], t)];
+}
+
+/** The three sky colors (top, middle, bottom) at this hour. */
+export function skyColors(hour: number): [string, string, string] {
+  const [a, b, c] = skyRgb(hour);
+  return [rgbCss(a), rgbCss(b), rgbCss(c)];
+}
+
+/** How much daylight there is, 0 (full night) to 1 (full day): ramps up over first light and down over dusk. */
+export function lightLevel(hour: number): number {
+  const h = ((hour % 24) + 24) % 24;
+  const ramp = (x: number) => {
+    const t = Math.min(1, Math.max(0, x));
+    return t * t * (3 - 2 * t);
+  };
+  if (h < 12) return ramp((h - 5) / 2.2);
+  return 1 - ramp((h - 17.6) / 2.2);
+}
+
+/**
+ * The moon's phase for a date: `age` 0 = new, 0.5 = full; `k` = cos of the phase angle (1 new, -1 full), which sets how
+ * far the shadow's edge curves. Worked out from the known new moon of 6 January 2000 and the 29.53 day cycle.
+ */
+export function moonPhase(d: Date = new Date()): { age: number; k: number; waxing: boolean } {
+  const days = (d.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86_400_000;
+  const age = (((days / 29.530588853) % 1) + 1) % 1;
+  return { age, k: Math.cos(2 * Math.PI * age), waxing: age < 0.5 };
 }
 
 export function skyGradient(hour: number): string {
