@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, memo, useContext, useId, type ReactNode } from "react";
+import { SKY_GRADIENT, usePhase } from "@/lib/daylight";
 
 /**
  * Alki's scene stretched across a whole header band, as a landscape.
@@ -305,6 +306,8 @@ const SKY: Record<string, string> = {
   city: "linear-gradient(180deg, #0c0a30 0%, #231768 38%, #6a2788 70%, #d24f8c 100%)",
   night: "linear-gradient(180deg, #030818 0%, #0b1a4c 55%, #1d3a86 100%)",
   pasko: "linear-gradient(180deg, #060b30 0%, #14246a 60%, #2a2f86 100%)",
+  // Placeholder: "Sky of the day" picks its real sky from the clock (TodayScene).
+  today: "linear-gradient(180deg, #1e7fe0 0%, #4fa8f0 55%, #a8dcff 100%)",
 };
 
 function Layers({ id, uid }: { id: string; uid: string }) {
@@ -657,6 +660,55 @@ function Layers({ id, uid }: { id: string; uid: string }) {
   }
 }
 
+/**
+ * "Sky of the day": sunrise, daytime, sunset, dusk and night, picked from the phone's clock (see lib/daylight.ts).
+ * It changes by itself while the app is open.
+ */
+function TodayScene({ uid }: { uid: string }) {
+  const phase = usePhase();
+  const warm = phase === "dawn" || phase === "golden";
+  const cloud = { dawn: "#ffd5cc", day: "#ffffff", golden: "#ffd2b0", dusk: "#8a6ab0", night: "#34437a" }[phase];
+  const hill = { dawn: ["#6a4a7e", "#4a3466"], day: ["#5fcf6f", "#3f9f52"], golden: ["#7a3f6a", "#4e2a58"], dusk: ["#2a1f5e", "#170f3a"], night: ["#14245e", "#0a1440"] }[phase];
+  const sunTop = phase === "day" ? "8%" : "34%";
+  return (
+    <>
+      <div className="bs-sky" style={{ background: SKY_GRADIENT[phase], transition: "background 1.5s ease" }} />
+      {(phase === "night" || phase === "dusk") && <Stars uid={uid} />}
+      {phase === "night" && (
+        <Feature name="moon" left="58%" top="12%" m={["44%", "4px"]} side="r" w={64} h={64}>
+          <defs>
+            <Rg id={`${uid}tm`} stops={[["0", "#fff6d0", 0.4], ["1", "#fff6d0", 0]]} />
+          </defs>
+          <circle cx="32" cy="32" r="31" fill={`url(#${uid}tm)`} />
+          <circle cx="32" cy="32" r="13" fill="#fff6d8" />
+          <circle cx="28" cy="29" r="2.6" fill="#e6d9a8" opacity=".6" />
+          <circle cx="36" cy="36" r="2" fill="#e6d9a8" opacity=".5" />
+        </Feature>
+      )}
+      {(phase === "dawn" || phase === "day" || phase === "golden") && (
+        <Feature name="sun" left="44%" top={sunTop} m={["46%", "0px"]} side="r" w={90} h={90}>
+          <defs>
+            <Rg id={`${uid}ts`} stops={warm ? [["0", "#fff3c4", 1], ["0.3", "#ffb15a", 0.75], ["1", "#ff8a4c", 0]] : [["0", "#fffbe0", 1], ["0.3", "#fff0a0", 0.7], ["1", "#fff0a0", 0]]} />
+          </defs>
+          <circle cx="45" cy="45" r="44" fill={`url(#${uid}ts)`} />
+          <circle cx="45" cy="45" r={warm ? 17 : 15} fill={warm ? "#fff0c0" : "#fffbe6"} />
+        </Feature>
+      )}
+      <Strip uid={uid} name="tclouds" w={340} h={90} pos="top" opacity={phase === "night" ? 0.5 : 0.9} drift={{ x: 340, y: 0, dur: 120 }}>
+        {[[50, 40, 20], [72, 34, 24], [96, 42, 18], [220, 56, 18], [244, 50, 22], [268, 58, 16]].map(([cx, cy, r], i) => (
+          <circle key={i} cx={cx} cy={cy} r={r} fill={cloud} opacity=".85" />
+        ))}
+      </Strip>
+      <Strip uid={uid} name="thills" w={400} h={80} pos="bottom">
+        <defs>
+          <Lg id={`${uid}th1`} stops={[["0", hill[0]], ["1", hill[1]]]} />
+        </defs>
+        <path d="M0 80V48c40-22 80-26 120-8s80 18 120-4 100-20 160 6V80z" fill={`url(#${uid}th1)`} />
+      </Strip>
+    </>
+  );
+}
+
 export const hasBandScene = (id?: string) => !!id && id in SKY;
 
 /**
@@ -671,8 +723,14 @@ function BandSceneImpl({ id, variant = "band", motion = true }: { id: string; va
   return (
     <Live.Provider value={live}>
       <div className={`bandscene bs-${id} ${variant}${live ? " live" : ""}`} aria-hidden="true">
-        <div className="bs-sky" style={{ background: SKY[id] }} />
-        <Layers id={id} uid={uid} />
+        {id === "today" ? (
+          <TodayScene uid={uid} />
+        ) : (
+          <>
+            <div className="bs-sky" style={{ background: SKY[id] }} />
+            <Layers id={id} uid={uid} />
+          </>
+        )}
         {variant === "band" && <div className="bs-scrim" />}
       </div>
     </Live.Provider>

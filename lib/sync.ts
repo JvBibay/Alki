@@ -335,7 +335,7 @@ export function useAutoSync(state: State, enabled: boolean, applyRemote?: (next:
     // Wait for the data to settle, and don't pile up on a "behind" state until the user decides.
     if (status.kind === "behind" && !forceNext) return;
 
-    const timer = window.setTimeout(async () => {
+    const run = async () => {
       if (running.current) return;
       const current = stateRef.current;
       const json = JSON.stringify(current);
@@ -380,8 +380,19 @@ export function useAutoSync(state: State, enabled: boolean, applyRemote?: (next:
         // Edits made while the upload was in flight still need to go up.
         if (JSON.stringify(stateRef.current) !== lastPushed && status.kind === "synced") retrigger();
       }
-    }, forceNext ? 0 : DEBOUNCE_MS);
+    };
+    const timer = window.setTimeout(run, forceNext ? 0 : DEBOUNCE_MS);
+    // Leaving or closing the app right after an edit: upload now instead of waiting out the delay.
+    const onHide = () => {
+      if (document.visibilityState !== "hidden") return;
+      window.clearTimeout(timer);
+      void run();
+    };
+    document.addEventListener("visibilitychange", onHide);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onHide);
+    };
   }, [state, enabled, pass, uid, tick, retrigger]);
 }

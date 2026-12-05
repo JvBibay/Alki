@@ -8,8 +8,9 @@ import { ConnectionProvider } from "./Connection";
 import { clearSessionMeta, ensureSessionMeta, getOwner, hasStoredLogin, loginRequired, sessionExpired, setOwner, storedUserId, touchSession } from "@/lib/session";
 import { wipeLocalData } from "@/lib/store";
 import { clearPassphrase } from "@/lib/sync";
-import { announce, forgetDeviceSeen, whoReplacedMe, removeAllDevices, useDeviceHeartbeat, type LoginDevice } from "@/lib/devices";
-import { applyThemeNow, themeFromMetadata } from "@/lib/themeSync";
+import { announce, deviceId, forgetDeviceSeen, removeDevice, whoReplacedMe, removeAllDevices, useDeviceHeartbeat, type LoginDevice } from "@/lib/devices";
+import { IDLE_MINUTES, useIdleSignOut } from "@/lib/idle";
+import { applyThemeNow, localThemeUnsynced, themeFromMetadata } from "@/lib/themeSync";
 import { RECOVERY_FLAG, RESET_DONE_FLAG } from "./Account";
 import AuthScreen from "./AuthScreen";
 import Icon from "./Icon";
@@ -56,7 +57,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       if (!owner) setOwner(session.user.id);
       // Show the theme chosen on any of this account's devices, before the app and its data have loaded.
       const chosen = themeFromMetadata(session.user.user_metadata);
-      if (chosen) applyThemeNow(chosen);
+      if (chosen && !localThemeUnsynced()) applyThemeNow(chosen);
       ensureSessionMeta();
       touchSession();
       setNotice("");
@@ -170,6 +171,18 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     },
   );
 
+  // Inactivity: a warning with a countdown, then a sign-out. The data stays on this device.
+  const { secondsLeft, stay } = useIdleSignOut(required && gate === "in", async () => {
+    try {
+      await removeDevice(deviceId());
+    } catch {
+      /* the list is a convenience; never block signing out */
+    }
+    clearSessionMeta();
+    setNotice(`You were signed out after ${IDLE_MINUTES} minutes of inactivity. Your data is still on this device. Sign in to continue.`);
+    void getSupabase()?.auth.signOut();
+  });
+
   async function notMe() {
     try {
       await removeAllDevices();
@@ -182,6 +195,19 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   if (gate === "in") {
     return (
       <>
+        {secondsLeft !== null && (
+          <div role="alertdialog" aria-modal="true" aria-label="Signing out soon" style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,.55)", display: "grid", placeItems: "center", padding: 16 }}>
+            <div className="card" style={{ padding: 18, maxWidth: 360, width: "100%" }}>
+              <b>Still there?</b>
+              <p className="sub" style={{ margin: "6px 0 14px" }}>
+                You’ve been inactive for a while. To keep your account safe, you’ll be signed out in <b>{secondsLeft}</b> second{secondsLeft === 1 ? "" : "s"}. Your data stays on this device.
+              </p>
+              <button className="btn" onClick={stay} autoFocus>
+                Stay signed in
+              </button>
+            </div>
+          </div>
+        )}
         {newDevs.length > 0 && (
           <div className="card" role="alert" style={{ position: "fixed", zIndex: 50, left: 12, right: 12, top: "calc(env(safe-area-inset-top, 0px) + 8px)", padding: 12 }}>
             <b>New sign-in to your account</b>

@@ -61,6 +61,7 @@ export const ITEMS: Item[] = [
   { id: "flag", slot: "hand", name: "Mini flag", needs: "streak7" },
   { id: "balloon", slot: "hand", name: "Balloon", needs: "goal" },
   // Scene (drawn behind Alki, see components/AlkiScene.tsx)
+  { id: "today", slot: "scene", name: "Sky of the day" },
   { id: "classic", slot: "scene", name: "Green glow" },
   { id: "grove", slot: "scene", name: "Bamboo grove" },
   { id: "beach", slot: "scene", name: "Beach sunset", needs: "first" },
