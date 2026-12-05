@@ -8,7 +8,7 @@ import { ConnectionProvider } from "./Connection";
 import { clearSessionMeta, ensureSessionMeta, getOwner, hasStoredLogin, loginRequired, sessionExpired, setOwner, storedUserId, touchSession } from "@/lib/session";
 import { wipeLocalData } from "@/lib/store";
 import { clearPassphrase } from "@/lib/sync";
-import { forgetDeviceSeen, useDeviceHeartbeat } from "@/lib/devices";
+import { forgetDeviceSeen, removeAllDevices, useDeviceHeartbeat, type LoginDevice } from "@/lib/devices";
 import { applyThemeNow, themeFromMetadata } from "@/lib/themeSync";
 import { RECOVERY_FLAG, RESET_DONE_FLAG } from "./Account";
 import AuthScreen from "./AuthScreen";
@@ -151,13 +151,49 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }, [required, gate]);
 
   // Keep this device in the "Where you're logged in" list, and leave if it was removed from another device.
-  useDeviceHeartbeat(required && gate === "in", () => {
-    clearSessionMeta();
-    setNotice("This device was signed out from another device. Please sign in again.");
-    void getSupabase()?.auth.signOut();
-  });
+  const [newDevs, setNewDevs] = useState<LoginDevice[]>([]);
+  useDeviceHeartbeat(
+    required && gate === "in",
+    () => {
+      clearSessionMeta();
+      setNotice("This account signed in on another device (or removed this one), so you were signed out here. Please sign in again.");
+      void getSupabase()?.auth.signOut();
+    },
+    (d) => setNewDevs((cur) => [...cur, ...d.filter((x) => !cur.some((c) => c.id === x.id))]),
+  );
 
-  if (gate === "in") return <>{children}</>;
+  async function notMe() {
+    try {
+      await removeAllDevices();
+    } catch {
+      /* the list is a convenience; never block signing out */
+    }
+    await getSupabase()?.auth.signOut({ scope: "global" });
+  }
+
+  if (gate === "in") {
+    return (
+      <>
+        {newDevs.length > 0 && (
+          <div className="card" role="alert" style={{ position: "fixed", zIndex: 50, left: 12, right: 12, top: "calc(env(safe-area-inset-top, 0px) + 8px)", padding: 12 }}>
+            <b>New sign-in to your account</b>
+            <p className="sub" style={{ margin: "4px 0 10px" }}>
+              {newDevs.map((d) => [d.name, d.location].filter(Boolean).join(" · ")).join("; ")}. If this wasn’t you, log out of all devices, then change your password.
+            </p>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className="btn ghost sm" onClick={() => setNewDevs([])}>
+                That was me
+              </button>
+              <button className="btn danger sm" onClick={() => void notMe()}>
+                Not me, log out everywhere
+              </button>
+            </div>
+          </div>
+        )}
+        {children}
+      </>
+    );
+  }
   if (gate === "loading") return <div className="authwrap" aria-busy="true" />;
 
   if (gate === "foreign" && foreign) {

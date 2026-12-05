@@ -12,6 +12,7 @@ import { cloudConfigured, getSupabase } from "./supabase";
 const ID_KEY = "kwenta-device-id";
 const SEEN_KEY = "kwenta-device-seen";
 const PLACE_KEY = "kwenta-device-place";
+const KNOWN_KEY = "kwenta-devices-known";
 const BEAT_MS = 10 * 60_000;
 
 export interface LoginDevice {
@@ -120,6 +121,11 @@ export async function touchDevice(): Promise<boolean> {
     });
     if (error) return true; // not set up yet, or offline: never sign anyone out because of a hiccup
     if (data === "revoked") return false;
+    if (get(SEEN_KEY) !== "1") {
+      // One session per account: a device signing in fresh removes every other row, and those devices sign
+      // themselves out the next time they connect (see "revoked" above).
+      await getSupabase()!.from("login_devices").delete().neq("id", deviceId());
+    }
     set(SEEN_KEY, "1");
   } catch {
     /* ignore */
@@ -149,17 +155,49 @@ export async function removeAllDevices() {
 }
 
 /**
- * While signed in: keep this device's row fresh, and sign out if it was removed from another device.
- * `onRevoked` runs once in that case.
+ * Devices in `list` that this one hasn't been told about yet (never itself). `known` is null the first time: the
+ * current list is simply remembered, so nobody gets an alert for devices that were signed in long ago.
  */
-export function useDeviceHeartbeat(active: boolean, onRevoked: () => void) {
+export function unseenDevices(list: LoginDevice[], known: string[] | null, me: string): LoginDevice[] {
+  if (!known) return [];
+  const have = new Set(known);
+  return list.filter((d) => d.id !== me && !have.has(d.id));
+}
+
+/** Compares the cloud's device list with the ones this device has seen, remembers them, and returns the new ones. */
+export async function checkNewDevices(): Promise<LoginDevice[]> {
+  try {
+    const list = await listDevices();
+    let known: string[] | null = null;
+    try {
+      const raw = JSON.parse(get(KNOWN_KEY) || "null");
+      if (Array.isArray(raw)) known = raw.filter((x) => typeof x === "string");
+    } catch {
+      /* treat as first run */
+    }
+    const fresh = unseenDevices(list, known, deviceId());
+    set(KNOWN_KEY, JSON.stringify(list.map((d) => d.id)));
+    return fresh;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * While signed in: keep this device's row fresh, and sign out if it was removed from another device.
+ * `onRevoked` runs once in that case. `onNewDevices` gets any device that signed in since this one last looked.
+ */
+export function useDeviceHeartbeat(active: boolean, onRevoked: () => void, onNewDevices?: (d: LoginDevice[]) => void) {
   useEffect(() => {
     if (!active || !cloudConfigured()) return;
     let alive = true;
     const beat = async () => {
       if (document.visibilityState !== "visible") return;
       const ok = await touchDevice();
-      if (alive && !ok) onRevoked();
+      if (alive && !ok) return onRevoked();
+      if (!alive || !onNewDevices) return;
+      const fresh = await checkNewDevices();
+      if (alive && fresh.length) onNewDevices(fresh);
     };
     void beat();
     const onVisible = () => void beat();
