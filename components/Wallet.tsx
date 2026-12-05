@@ -15,7 +15,7 @@ import { Modal } from "./Sheet";
 import Icon from "./Icon";
 import BankLogo from "./BankLogo";
 import HideButton from "./HideButton";
-import { lookOf } from "@/lib/closet";
+import { lookOf, sceneOf } from "@/lib/closet";
 import { debtTotals } from "@/lib/debts";
 import { DepositModal, DepositRow, LockForm } from "./Locked";
 import PayCard from "./PayCard";
@@ -95,7 +95,8 @@ export default function Wallet({ ctx }: { ctx: Ctx }) {
           : "No debt on your cards. Nice and steady.";
 
   // Alki's scene fills the whole header as a landscape (see BandScene).
-  const { scene: bandScene, ...bandLook } = lookOf(state.settings);
+  const { scene: chosenScene, ...bandLook } = lookOf(state.settings);
+  const bandScene = sceneOf({ scene: chosenScene });
 
   return (
     <>

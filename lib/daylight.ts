@@ -2,38 +2,93 @@ import { useEffect, useState } from "react";
 
 /**
  * "Sky of the day": Alki's background follows the clock on the phone, so it follows the country and timezone the person
- * is in, with no location permission and no internet. The hours are typical for the tropics (sunrise about 5:30 to 6,
- * sunset about 17:45 to 18:15); they are not worked out for the exact place and season.
+ * is in, with no location permission and no internet. The sky colors blend smoothly from sunrise through morning, noon,
+ * afternoon, sunset and dusk to night, and the sun and moon travel across it. The times are typical for the tropics
+ * (sunrise about 5:30 to 6, sunset about 17:45 to 18:15); they are not worked out for the exact place and season.
  */
-export type Phase = "night" | "dawn" | "day" | "golden" | "dusk";
+export type Phase = "night" | "dawn" | "morning" | "noon" | "afternoon" | "golden" | "dusk";
 
 /** Local hour as a decimal, e.g. 17:30 is 17.5. */
 export const hourOf = (d: Date) => d.getHours() + d.getMinutes() / 60;
 
 export function phaseOf(d: Date = new Date()): Phase {
   const h = hourOf(d);
-  if (h >= 5 && h < 6.75) return "dawn";
-  if (h >= 6.75 && h < 16.5) return "day";
+  if (h >= 5 && h < 6.5) return "dawn";
+  if (h >= 6.5 && h < 11) return "morning";
+  if (h >= 11 && h < 14) return "noon";
+  if (h >= 14 && h < 16.5) return "afternoon";
   if (h >= 16.5 && h < 18.25) return "golden";
   if (h >= 18.25 && h < 19.5) return "dusk";
   return "night";
 }
 
-export const SKY_GRADIENT: Record<Phase, string> = {
-  dawn: "linear-gradient(180deg, #2b2d6e 0%, #8a5aa0 35%, #f08a7a 70%, #ffd08a 100%)",
-  day: "linear-gradient(180deg, #1e7fe0 0%, #4fa8f0 55%, #a8dcff 100%)",
-  golden: "linear-gradient(180deg, #3a3d96 0%, #c2587a 35%, #ff8a4c 70%, #ffc86a 100%)",
-  dusk: "linear-gradient(180deg, #0f1550 0%, #3a2a80 45%, #9a3f86 80%, #e0605a 100%)",
-  night: "linear-gradient(180deg, #030818 0%, #0b1a4c 55%, #1d3a86 100%)",
+export const PHASE_LABEL: Record<Phase, string> = {
+  dawn: "Sunrise",
+  morning: "Morning",
+  noon: "Midday",
+  afternoon: "Afternoon",
+  golden: "Sunset",
+  dusk: "Dusk",
+  night: "Night",
 };
 
-export const PHASE_LABEL: Record<Phase, string> = { dawn: "Sunrise", day: "Daytime", golden: "Sunset", dusk: "Dusk", night: "Night" };
+type Rgb = [number, number, number];
+type Sky = [Rgb, Rgb, Rgb]; // top, middle, bottom
 
-/** The current phase, re-checked every minute and when the app comes back to the front. */
-export function usePhase(): Phase {
-  const [phase, setPhase] = useState<Phase>(() => phaseOf());
+const hex = (s: string): Rgb => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
+const sky = (a: string, b: string, c: string): Sky => [hex(a), hex(b), hex(c)];
+
+/** The sky at certain hours; everything in between is blended. The last key repeats the first so midnight wraps round. */
+const KEYS: [number, Sky][] = [
+  [0, sky("#030818", "#0b1a4c", "#1d3a86")],
+  [4.75, sky("#030818", "#0b1a4c", "#1d3a86")],
+  [5.5, sky("#2b2d6e", "#b0608a", "#ffb27a")], // first light
+  [6.5, sky("#4a68c0", "#f0a08a", "#ffd9a0")], // sunrise
+  [8, sky("#3a8ae6", "#7cc0f5", "#cfeaff")], // morning
+  [12, sky("#1e6fd8", "#3f9cf0", "#9fd8ff")], // midday
+  [15, sky("#3c82d8", "#79b4ee", "#f3e2c0")], // afternoon
+  [16.75, sky("#4a4a9c", "#e0705a", "#ffc070")], // golden hour
+  [18, sky("#3a2f86", "#c2587a", "#ff9a5a")], // sunset
+  [18.75, sky("#0f1550", "#5a3a8a", "#d0566a")], // dusk
+  [19.75, sky("#030818", "#0b1a4c", "#1d3a86")],
+  [24, sky("#030818", "#0b1a4c", "#1d3a86")],
+];
+
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t)) as Rgb;
+const css = (c: Rgb) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+
+/** The three sky colors (top, middle, bottom) at this hour. */
+export function skyColors(hour: number): [string, string, string] {
+  const h = ((hour % 24) + 24) % 24;
+  let i = 0;
+  while (i < KEYS.length - 2 && h >= KEYS[i + 1][0]) i++;
+  const [h0, s0] = KEYS[i];
+  const [h1, s1] = KEYS[i + 1];
+  const t = h1 === h0 ? 0 : (h - h0) / (h1 - h0);
+  return [0, 1, 2].map((n) => css(mix(s0[n], s1[n], t))) as [string, string, string];
+}
+
+export function skyGradient(hour: number): string {
+  const [a, b, c] = skyColors(hour);
+  return `linear-gradient(180deg, ${a} 0%, ${b} 55%, ${c} 100%)`;
+}
+
+/**
+ * Where the sun (or moon) is in its arc across the sky: 0 at the left edge, 1 at the right, and how high (0 = low on
+ * the horizon, 1 = highest). `null` when it is below the horizon. The sun is up 5:45 to 18:15, the moon the rest.
+ */
+export function bodyArc(hour: number): { body: "sun" | "moon"; x: number; high: number } {
+  const h = ((hour % 24) + 24) % 24;
+  const day = h >= 5.75 && h < 18.25;
+  const t = day ? (h - 5.75) / 12.5 : ((h >= 18.25 ? h - 18.25 : h + 5.75) / 11.5);
+  return { body: day ? "sun" : "moon", x: t, high: Math.sin(Math.PI * Math.min(1, Math.max(0, t))) };
+}
+
+/** The current time, refreshed every minute and when the app comes back to the front. */
+export function useClock(): Date {
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const tick = () => setPhase(phaseOf());
+    const tick = () => setNow(new Date());
     tick();
     const t = window.setInterval(tick, 60_000);
     document.addEventListener("visibilitychange", tick);
@@ -42,5 +97,9 @@ export function usePhase(): Phase {
       document.removeEventListener("visibilitychange", tick);
     };
   }, []);
-  return phase;
+  return now;
+}
+
+export function usePhase(): Phase {
+  return phaseOf(useClock());
 }
