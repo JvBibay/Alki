@@ -14,7 +14,7 @@ import Icon from "./Icon";
 import TxRow from "./TxRow";
 import BankLogo from "./BankLogo";
 import HomeMenu from "./HomeMenu";
-import { lookOf } from "@/lib/closet";
+import { lookOf, sceneOf } from "@/lib/closet";
 import { pendingRecap } from "@/lib/recap";
 import { dueSoon, snoozeChoices, statementText, whenText, withSnooze } from "@/lib/reminders";
 import PayCard from "./PayCard";
@@ -175,7 +175,8 @@ export default function Home({ ctx }: { ctx: Ctx }) {
   ];
 
   // Alki's scene fills the whole header as a landscape, so Alki itself stands in front without the circle.
-  const { scene: bandScene, ...bandLook } = lookOf(state.settings);
+  const { scene: chosenScene, ...bandLook } = lookOf(state.settings);
+  const bandScene = sceneOf({ scene: chosenScene });
 
   return (
     <>

@@ -362,9 +362,9 @@ export default function Mascot({
       </defs>
 
       {/* scene behind Alki (closet → Scene); it stays still while Alki bobs */}
-      {l.scene && <AlkiScene id={l.scene} pre={id("sc")} />}
+      {l.scene && l.scene !== "none" && <AlkiScene id={l.scene} pre={id("sc")} />}
       {/* with a scene, Alki stands a little smaller (scaled from the feet) so the scene shows around it */}
-      <g transform={l.scene ? "translate(60 131) scale(.78) translate(-60 -131)" : undefined}>
+      <g transform={l.scene && l.scene !== "none" ? "translate(60 131) scale(.78) translate(-60 -131)" : undefined}>
       {/* shadow + feet stay on the ground while the body bobs */}
       <ellipse className="a-shadow" cx="60" cy="133" rx="40" ry="6" fill={url("ground")} />
       <ellipse cx="44" cy="128" rx="11.5" ry="6.5" fill={url("foot")} stroke={outline} strokeWidth="2.2" />

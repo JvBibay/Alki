@@ -61,7 +61,7 @@ export const ITEMS: Item[] = [
   { id: "flag", slot: "hand", name: "Mini flag", needs: "streak7" },
   { id: "balloon", slot: "hand", name: "Balloon", needs: "goal" },
   // Scene (drawn behind Alki, see components/AlkiScene.tsx)
-  { id: "today", slot: "scene", name: "Sky of the day" },
+  { id: "today", slot: "scene", name: "Live sky" },
   { id: "classic", slot: "scene", name: "Green glow" },
   { id: "grove", slot: "scene", name: "Bamboo grove" },
   { id: "beach", slot: "scene", name: "Beach sunset", needs: "first" },
@@ -100,6 +100,17 @@ export function outfitToLook(outfit?: string): Look {
     default:
       return {};
   }
+}
+
+/** The scene every Alki starts with: the live sky that follows the clock (see lib/daylight.ts). */
+export const DEFAULT_SCENE = "today";
+
+/**
+ * The scene to draw behind Alki: the one chosen, the live sky when none was ever chosen, and nothing when it was
+ * taken off on purpose (stored as "none", because a missing value means "never chose").
+ */
+export function sceneOf(look: Look): string | undefined {
+  return look.scene === "none" ? undefined : (look.scene ?? DEFAULT_SCENE);
 }
 
 /** The look to draw, from settings (new `look`, or the old `outfit`). */

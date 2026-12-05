@@ -4,7 +4,7 @@
  * `pre` makes gradient ids unique when several Alkis are on screen.
  */
 
-import { usePhase } from "@/lib/daylight";
+import { bodyArc, hourOf, phaseOf, skyColors, useClock } from "@/lib/daylight";
 
 const CX = 60;
 const CY = 76;
@@ -24,18 +24,17 @@ function along(x0: number, y0: number, cx: number, cy: number, x1: number, y1: n
   });
 }
 
-/** The circle version of "Sky of the day": the sky and sun or moon for the phone's current time. */
+/** The circle version of the live sky: the sky, and the sun or moon, for the phone's current time. */
 function TodayArt({ g }: { g: (n: string) => string }) {
-  const phase = usePhase();
-  const stops: Record<string, [string, string, string]> = {
-    dawn: ["#2b2d6e", "#f08a7a", "#ffd08a"],
-    day: ["#1e7fe0", "#4fa8f0", "#a8dcff"],
-    golden: ["#3a3d96", "#ff8a4c", "#ffc86a"],
-    dusk: ["#0f1550", "#9a3f86", "#e0605a"],
-    night: ["#030818", "#0b1a4c", "#1d3a86"],
-  };
-  const [a, b, c] = stops[phase];
+  const now = useClock();
+  const hour = hourOf(now);
+  const phase = phaseOf(now);
+  const [a, b, c] = skyColors(hour);
+  const { body, x, high } = bodyArc(hour);
   const dark = phase === "night" || phase === "dusk";
+  const hill = dark ? "#14245e" : phase === "golden" || phase === "dawn" ? "#4e2a58" : "#3f9f52";
+  const cx = 22 + x * 76;
+  const cy = 58 - high * 24;
   return (
     <>
       <defs>
@@ -48,8 +47,8 @@ function TodayArt({ g }: { g: (n: string) => string }) {
       <rect x="0" y="16" width="120" height="120" fill={`url(#${g("bg")})`} />
       {dark && <path d={sparkle(24, 44, 4)} fill="#fff" opacity=".8" />}
       {dark && <path d={sparkle(98, 60, 3)} fill="#fff" opacity=".7" />}
-      {phase === "night" ? <circle cx="92" cy="40" r="9" fill="#fff6d8" /> : phase === "dusk" ? null : <circle cx="92" cy={phase === "day" ? 36 : 52} r="10" fill={phase === "day" ? "#fffbe6" : "#fff0c0"} />}
-      <path d="M0 126c20-14 40-16 60-6s40 6 60-6v30H0z" fill={dark ? "#14245e" : phase === "day" ? "#3f9f52" : "#4e2a58"} opacity=".9" />
+      {body === "moon" ? <circle cx={cx} cy={cy} r="9" fill="#fff6d8" /> : <circle cx={cx} cy={cy} r="10" fill={high < 0.3 ? "#fff0c0" : "#fffbe6"} />}
+      <path d="M0 126c20-14 40-16 60-6s40 6 60-6v30H0z" fill={hill} opacity=".9" />
     </>
   );
 }

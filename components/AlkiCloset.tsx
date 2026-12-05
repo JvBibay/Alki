@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Ctx } from "@/lib/ui";
 import { badges } from "@/lib/badges";
-import { ITEMS, isUnlocked, lookOf, SLOTS, type Item, type Look, type Slot } from "@/lib/closet";
+import { ITEMS, isUnlocked, lookOf, sceneOf, SLOTS, type Item, type Look, type Slot } from "@/lib/closet";
 import Mascot from "./Mascot";
 import Icon from "./Icon";
 import BandScene from "./BandScene";
@@ -25,6 +25,7 @@ export default function AlkiCloset({ ctx }: { ctx: Ctx }) {
   function wear(item: Item | null) {
     const next = { ...look };
     if (item) next[slot] = item.id;
+    else if (slot === "scene") next.scene = "none"; // on purpose: a missing scene would mean "never chose" and bring the live sky back
     else delete next[slot];
     save(next);
   }
@@ -44,7 +45,8 @@ export default function AlkiCloset({ ctx }: { ctx: Ctx }) {
   const needText = (item: Item) => (item.needs === "season" ? "Pasko season" : list.find((b) => b.id === item.needs)?.name ?? "Locked");
 
   // The scene is shown as a landscape behind Alki here, not as a circle (same as the headers).
-  const { scene, ...plain } = look;
+  const { scene: _chosen, ...plain } = look;
+  const scene = sceneOf(look);
 
   return (
     <div className="closet">
@@ -77,7 +79,7 @@ export default function AlkiCloset({ ctx }: { ctx: Ctx }) {
       <div className="closetlabel">{SLOTS.find((s) => s.id === slot)?.label}</div>
 
       <div className="closetgrid">
-        <button className="closetitem" aria-pressed={!look[slot]} onClick={() => wear(null)}>
+        <button className="closetitem" aria-pressed={slot === "scene" ? !scene : !look[slot]} onClick={() => wear(null)}>
           {slot === "scene" ? (
             <span className="scenethumb">
               <Mascot size={44} look={plain} />
@@ -93,7 +95,7 @@ export default function AlkiCloset({ ctx }: { ctx: Ctx }) {
             <button
               key={item.id}
               className={`closetitem${open ? "" : " locked"}`}
-              aria-pressed={look[slot] === item.id}
+              aria-pressed={(slot === "scene" ? scene : look[slot]) === item.id}
               disabled={!open}
               onClick={() => wear(item)}
               title={open ? item.name : `Unlock with: ${needText(item)}`}
