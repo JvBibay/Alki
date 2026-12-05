@@ -25,7 +25,7 @@ const csp = [
   // open.er-api.com: optional exchange-rate updates (public rates only, no user data).
   // data: lets the receipt reader load its built-in WebAssembly the fast way (no network involved).
   // The Supabase origin is only for the optional encrypted cloud backup (sign-in and ciphertext).
-  `connect-src 'self' data: https://open.er-api.com${supabaseOrigin ? ` ${supabaseOrigin}` : ""}${isDev ? " ws: wss:" : ""}`,
+  `connect-src 'self' data: https://open.er-api.com${supabaseOrigin ? ` ${supabaseOrigin} ${supabaseOrigin.replace(/^http/, "ws")}` : ""}${isDev ? " ws: wss:" : ""}`,
   `frame-src ${turnstile ? "https://challenges.cloudflare.com" : "'none'"}`,
   "worker-src 'self'",
   "manifest-src 'self'",

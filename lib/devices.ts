@@ -236,7 +236,18 @@ export function useDeviceHeartbeat(active: boolean, onRevoked: () => void, onNew
       if (document.visibilityState !== "visible") return;
       if (!(await stillListed()) && alive) onRevoked();
     }, WATCH_MS);
+    // Instant: Supabase Realtime tells us the moment this device's row is deleted (needs scripts/devices-realtime.sql).
+    // The 15-second check above stays as a fallback if the websocket is blocked or not set up.
+    const sb = getSupabase();
+    const channel = sb
+      ?.channel("kwenta-device-" + deviceId())
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "login_devices" }, (p) => {
+        const gone = (p.old as { id?: string } | null)?.id;
+        if (alive && gone === deviceId() && get(SEEN_KEY) === "1") onRevoked();
+      })
+      .subscribe();
     return () => {
+      if (channel) void sb?.removeChannel(channel);
       window.clearInterval(watch);
       alive = false;
       document.removeEventListener("visibilitychange", onVisible);
