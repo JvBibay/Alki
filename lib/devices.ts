@@ -14,6 +14,7 @@ const SEEN_KEY = "kwenta-device-seen";
 const PLACE_KEY = "kwenta-device-place";
 const KNOWN_KEY = "kwenta-devices-known";
 const BEAT_MS = 10 * 60_000;
+const WATCH_MS = 15_000;
 
 export interface LoginDevice {
   id: string;
@@ -108,6 +109,29 @@ async function place(): Promise<string | null> {
   }
 }
 
+export interface DeviceEvent {
+  kind: "kicked" | "new";
+  names: string[];
+}
+
+/** Tells the app (which owns the Notifications list) that something happened to the device list. */
+export function announce(e: DeviceEvent) {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent<DeviceEvent>("kwenta-device-event", { detail: e }));
+}
+
+/** A cheap read-only check: false only when this device was listed before and its row is now gone. */
+async function stillListed(): Promise<boolean> {
+  const sb = getSupabase();
+  if (!sb || !navigator.onLine || get(SEEN_KEY) !== "1") return true;
+  try {
+    const { data, error } = await sb.from("login_devices").select("id").eq("id", deviceId()).limit(1);
+    if (error) return true;
+    return (data?.length ?? 0) > 0;
+  } catch {
+    return true;
+  }
+}
+
 /** Lists this device (or refreshes its row). Returns false when you removed it from another device. */
 export async function touchDevice(): Promise<boolean> {
   const sb = getSupabase();
@@ -124,7 +148,10 @@ export async function touchDevice(): Promise<boolean> {
     if (get(SEEN_KEY) !== "1") {
       // One session per account: a device signing in fresh removes every other row, and those devices sign
       // themselves out the next time they connect (see "revoked" above).
-      await getSupabase()!.from("login_devices").delete().neq("id", deviceId());
+      const me = deviceId();
+      const { data: others } = await sb.from("login_devices").select("name,location").neq("id", me);
+      await sb.from("login_devices").delete().neq("id", me);
+      if (others?.length) announce({ kind: "kicked", names: others.map((d) => [d.name, d.location].filter(Boolean).join(" · ")) });
     }
     set(SEEN_KEY, "1");
   } catch {
@@ -204,7 +231,13 @@ export function useDeviceHeartbeat(active: boolean, onRevoked: () => void, onNew
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onVisible);
     const timer = window.setInterval(beat, BEAT_MS);
+    // Notice quickly when another device signs in and removes this one.
+    const watch = window.setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
+      if (!(await stillListed()) && alive) onRevoked();
+    }, WATCH_MS);
     return () => {
+      window.clearInterval(watch);
       alive = false;
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onVisible);

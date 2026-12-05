@@ -197,6 +197,8 @@ export function mergeStates(local: State, remote: State, base: Manifest | null):
   if (notices.length) settings.notices = notices;
   const badgesSeen = union(local.settings.badgesSeen, remote.settings.badgesSeen);
   if (badgesSeen.length) settings.badgesSeen = badgesSeen;
+  const alertsSeen = union(local.settings.alertsSeen, remote.settings.alertsSeen);
+  if (alertsSeen.length) settings.alertsSeen = alertsSeen.slice(-200);
 
   const merged: State = {
     ...local,
