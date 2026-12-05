@@ -27,7 +27,7 @@ import { Modal } from "@/components/Sheet";
 import { usePassphrase, useAutoSync, useSetupSkipped, setPassphrase, useSyncStatus } from "@/lib/sync";
 import { loginRequired } from "@/lib/session";
 import { passphraseWorks } from "@/lib/cloud";
-import { pullTheme, pushTheme } from "@/lib/themeSync";
+import { localThemeUnsynced, markThemeSynced, pullTheme, pushTheme } from "@/lib/themeSync";
 import { applyLook } from "@/lib/themes";
 import Island from "@/components/Island";
 import { ConnectionProvider } from "@/components/Connection";
@@ -98,7 +98,12 @@ function App() {
     let alive = true;
     void pullTheme().then((t) => {
       if (!alive) return;
-      if (t && (t.theme !== themeNow || t.palette !== paletteNow || t.custom !== customNow)) updateSettings({ theme: t.theme, palette: t.palette, customColor: t.custom ?? k.state.settings.customColor });
+      const differs = !!t && (t.theme !== themeNow || t.palette !== paletteNow || t.custom !== customNow);
+      // A change made here that never reached the account wins over the account's older value, and is uploaded below.
+      if (t && differs && !localThemeUnsynced()) {
+        updateSettings({ theme: t.theme, palette: t.palette, customColor: t.custom ?? k.state.settings.customColor });
+        markThemeSynced(t);
+      } else if (t && !differs) markThemeSynced(t);
       setThemePulled(true);
     });
     return () => {
@@ -109,8 +114,15 @@ function App() {
   }, [k.ready, k.locked, themePulled]);
   useEffect(() => {
     if (!loginRequired() || !k.ready || k.locked || !themePulled) return;
-    const t = setTimeout(() => void pushTheme({ theme: themeNow, palette: paletteNow, custom: customNow }), 1500);
-    return () => clearTimeout(t);
+    const push = () => void pushTheme({ theme: themeNow, palette: paletteNow, custom: customNow });
+    const t = setTimeout(push, 500);
+    // Closing or leaving the app right after a change: send it now instead of losing it.
+    const onHide = () => document.visibilityState === "hidden" && push();
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", onHide);
+    };
   }, [k.ready, k.locked, themePulled, themeNow, paletteNow, customNow]);
   // Totals everywhere use the main currency from Settings.
   setBaseCurrency(k.state.settings.currency);

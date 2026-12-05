@@ -4,11 +4,13 @@
  * `pre` makes gradient ids unique when several Alkis are on screen.
  */
 
+import { usePhase } from "@/lib/daylight";
+
 const CX = 60;
 const CY = 76;
 const R = 57;
 
-export const SCENES = ["classic", "grove", "beach", "rain", "fiesta", "city", "night", "pasko"] as const;
+export const SCENES = ["today", "classic", "grove", "beach", "rain", "fiesta", "city", "night", "pasko"] as const;
 
 /** A small four-point sparkle. */
 const sparkle = (x: number, y: number, s: number) => `M${x} ${y - s}l${s * 0.28} ${s * 0.72} ${s * 0.72} ${s * 0.28}-${s * 0.72} ${s * 0.28}-${s * 0.28} ${s * 0.72}-${s * 0.28}-${s * 0.72}-${s * 0.72}-${s * 0.28} ${s * 0.72}-${s * 0.28}z`;
@@ -22,9 +24,41 @@ function along(x0: number, y0: number, cx: number, cy: number, x1: number, y1: n
   });
 }
 
+/** The circle version of "Sky of the day": the sky and sun or moon for the phone's current time. */
+function TodayArt({ g }: { g: (n: string) => string }) {
+  const phase = usePhase();
+  const stops: Record<string, [string, string, string]> = {
+    dawn: ["#2b2d6e", "#f08a7a", "#ffd08a"],
+    day: ["#1e7fe0", "#4fa8f0", "#a8dcff"],
+    golden: ["#3a3d96", "#ff8a4c", "#ffc86a"],
+    dusk: ["#0f1550", "#9a3f86", "#e0605a"],
+    night: ["#030818", "#0b1a4c", "#1d3a86"],
+  };
+  const [a, b, c] = stops[phase];
+  const dark = phase === "night" || phase === "dusk";
+  return (
+    <>
+      <defs>
+        <linearGradient id={g("bg")} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={a} />
+          <stop offset=".6" stopColor={b} />
+          <stop offset="1" stopColor={c} />
+        </linearGradient>
+      </defs>
+      <rect x="0" y="16" width="120" height="120" fill={`url(#${g("bg")})`} />
+      {dark && <path d={sparkle(24, 44, 4)} fill="#fff" opacity=".8" />}
+      {dark && <path d={sparkle(98, 60, 3)} fill="#fff" opacity=".7" />}
+      {phase === "night" ? <circle cx="92" cy="40" r="9" fill="#fff6d8" /> : phase === "dusk" ? null : <circle cx="92" cy={phase === "day" ? 36 : 52} r="10" fill={phase === "day" ? "#fffbe6" : "#fff0c0"} />}
+      <path d="M0 126c20-14 40-16 60-6s40 6 60-6v30H0z" fill={dark ? "#14245e" : phase === "day" ? "#3f9f52" : "#4e2a58"} opacity=".9" />
+    </>
+  );
+}
+
 function Art({ id, g }: { id: string; g: (n: string) => string }) {
   const url = (n: string) => `url(#${g(n)})`;
   switch (id) {
+    case "today":
+      return <TodayArt g={g} />;
     case "classic":
       // The app icon's glowing green circle.
       return (
