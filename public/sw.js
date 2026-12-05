@@ -97,6 +97,15 @@ function dueNotification(data, today) {
   };
 }
 
+// What to say about budgets (counts only, no names or amounts), or null. Same wording as budgetNotification in lib/reminders.ts.
+function budgetNotification(data) {
+  const b = data.budget;
+  if (!b || (!b.over && !b.near)) return null;
+  const plural = (n) => (n === 1 ? "1 budget is" : n + " budgets are");
+  const lines = [b.over ? plural(b.over) + " used up" : "", b.near ? plural(b.near) + " almost used (80%+)" : ""].filter(Boolean);
+  return { title: b.over ? "Kwenta: budget used up 🚨" : "Kwenta: budget almost used", body: lines.join("; ") + ". Open Kwenta to see which." };
+}
+
 const ICON = { icon: "/icons/icon-192.png", badge: "/icons/icon-192.png" };
 
 async function remind() {
@@ -110,6 +119,8 @@ async function remind() {
 
   const n = dueNotification(data, today);
   if (n) await self.registration.showNotification(n.title, { ...ICON, body: n.body, tag: "kwenta-due" });
+  const bn = budgetNotification(data);
+  if (bn) await self.registration.showNotification(bn.title, { ...ICON, body: bn.body, tag: "kwenta-budget" });
   if (data.logNudge && data.lastLog && startOfDay(data.lastLog) < today && new Date().getHours() >= 17) {
     await self.registration.showNotification("Alki misses you 🪙", {
       body: "Nothing logged today yet. Takes 5 seconds: tell me what you spent!",

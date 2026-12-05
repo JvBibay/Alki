@@ -9,6 +9,7 @@
 import type { State } from "./types";
 import { DAY, accCurrency, installmentDues, startOfDay, upcoming } from "./stats";
 import { debtLeft } from "./debts";
+import { budgetList } from "./budgets";
 import { activeDeposits, depositMath, depositStatus } from "./deposits";
 import { cardCycle, cardsDue, hasCycle } from "./cards";
 
@@ -185,6 +186,8 @@ export interface ReminderPayload {
   items: { title: string; due: number; kind: DueItem["kind"]; /** First day a notification may be shown. */ from: number; /** Snoozed: don't notify before this day. */ hideUntil?: number }[];
   lastLog: number;
   logNudge: boolean;
+  /** How many budgets are used up / above 80% right now. Counts only: no names or amounts are saved. */
+  budget?: { over: number; near: number };
 }
 
 /** Everything due soon, ignoring snoozes (they're applied per day, so a snoozed item can come back while the app is closed). */
@@ -207,7 +210,29 @@ export function reminderPayload(state: State, now = Date.now()): ReminderPayload
     })),
     lastLog: state.txs.reduce((m, t) => Math.max(m, t.date), 0),
     logNudge: r?.logNudge ?? true,
+    budget: r?.budgetNudge === false ? undefined : budgetCounts(state, now),
   };
+}
+
+/** Budgets used up (100%+) and nearly used (80%+), as plain counts. */
+export function budgetCounts(state: State, now = Date.now()): { over: number; near: number } {
+  let over = 0;
+  let near = 0;
+  for (const b of budgetList(state, now)) {
+    if (b.limit <= 0) continue;
+    if (b.pct >= 100) over++;
+    else if (b.pct >= 80) near++;
+  }
+  return { over, near };
+}
+
+/** What to say about budgets, or null when none is near its limit. Mirrored in public/sw.js. */
+export function budgetNotification(data: Pick<ReminderPayload, "budget">): { title: string; body: string } | null {
+  const b = data.budget;
+  if (!b || (!b.over && !b.near)) return null;
+  const plural = (n: number) => (n === 1 ? "1 budget is" : `${n} budgets are`);
+  const lines = [b.over ? `${plural(b.over)} used up` : "", b.near ? `${plural(b.near)} almost used (80%+)` : ""].filter(Boolean);
+  return { title: b.over ? "Kwenta: budget used up 🚨" : "Kwenta: budget almost used", body: `${lines.join("; ")}. Open Kwenta to see which.` };
 }
 
 /** The hour of day (local time) a push reminder wakes the phone. */

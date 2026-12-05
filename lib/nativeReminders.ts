@@ -12,7 +12,7 @@
 import { useEffect, useRef } from "react";
 import type { State } from "./types";
 import { addDays, startOfDay } from "./stats";
-import { dueNotification, NUDGE_NOTICE, reminderPayload, WAKE_DAYS, WAKE_HOUR } from "./reminders";
+import { budgetNotification, dueNotification, NUDGE_NOTICE, reminderPayload, WAKE_DAYS, WAKE_HOUR } from "./reminders";
 
 /** Evening "you haven't logged anything" nudge: local time, and only the next few evenings (opening the app refreshes it). */
 export const NUDGE_HOUR = 20;
@@ -21,7 +21,11 @@ export const NUDGE_DAYS = 3;
 /** Notification ids: one per day for bills, one per day for the nudge, one for the test button. */
 export const DUE_ID = 1000;
 export const NUDGE_ID = 2000;
+export const BUDGET_ID = 3000;
 export const TEST_ID = 9999;
+/** Midday budget warning: only the next couple of days; opening the app refreshes it with the latest numbers. */
+export const BUDGET_HOUR = 12;
+export const BUDGET_DAYS = 2;
 export const CHANNEL = "kwenta-reminders";
 
 export interface PlannedNotice {
@@ -55,6 +59,8 @@ export function planNativeReminders(state: State, now = Date.now()): PlannedNoti
       const n = dueNotification(payload, day);
       if (n) out.push({ id: DUE_ID + i, at, ...n });
     }
+    const bn = i < BUDGET_DAYS ? budgetNotification(payload) : null;
+    if (bn && atHour(day, BUDGET_HOUR) > now + 60_000) out.push({ id: BUDGET_ID + i, at: atHour(day, BUDGET_HOUR), ...bn });
     if (i < NUDGE_DAYS && payload.logNudge && payload.lastLog > 0) {
       const nudgeAt = atHour(day, NUDGE_HOUR);
       // Today's nudge is skipped once something has been logged today.

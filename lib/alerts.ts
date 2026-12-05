@@ -29,8 +29,8 @@ export function alertNotices(state: State, access: Access | null, now = Date.now
 
   for (const b of budgetList(state, now)) {
     if (b.limit <= 0) continue;
-    if (b.pct >= 1) out.push(mk(`budget-over-${b.cat}-${b.from}`, "🚨", `${b.cat} budget used up`, `You’ve spent ${fmt(b.spent)} of ${fmt(b.limit)}.`, "budgets"));
-    else if (b.pct >= 0.8) out.push(mk(`budget-near-${b.cat}-${b.from}`, "💸", `${b.cat} budget almost used`, `${fmt(b.left)} left of ${fmt(b.limit)}.`, "budgets"));
+    if (b.pct >= 100) out.push(mk(`budget-over-${b.cat}-${b.from}`, "🚨", `${b.cat} budget used up`, `You’ve spent ${fmt(b.spent)} of ${fmt(b.limit)}.`, "budgets"));
+    else if (b.pct >= 80) out.push(mk(`budget-near-${b.cat}-${b.from}`, "💸", `${b.cat} budget almost used`, `${fmt(b.left)} left of ${fmt(b.limit)}.`, "budgets"));
   }
 
   const stale = staleAccounts(state, 30, now);

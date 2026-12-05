@@ -187,6 +187,10 @@ export default function ReminderSettings({ ctx }: { ctx: Ctx }) {
             <span>Evening nudge if I haven’t logged anything today</span>
           </label>
           <label className="check">
+            <input type="checkbox" checked={r.budgetNudge !== false} onChange={(e) => k.updateSettings({ reminders: { ...r, budgetNudge: e.target.checked } })} />
+            <span>Warn me when a budget is almost or fully used (no names or amounts shown)</span>
+          </label>
+          <label className="check">
             <input type="checkbox" checked={!r.names} onChange={(e) => k.updateSettings({ reminders: { ...r, names: !e.target.checked } })} />
             <span>Hide bill names in notifications (shows “A bill is due” instead){k.lockOn ? ". Recommended with the PIN lock." : ""}</span>
           </label>
