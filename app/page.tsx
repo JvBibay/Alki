@@ -318,8 +318,8 @@ function App() {
     const on = (ev: Event) => {
       const { kind, names } = (ev as CustomEvent<DeviceEvent>).detail;
       const list = names.join("; ");
-      const text = kind === "kicked" ? `You signed in here, so these were signed out: ${list}.` : `New sign-in to your account: ${list}. If it wasn’t you, log out of all devices and change your password.`;
-      const title = kind === "kicked" ? "Signed out your other device" : "New sign-in to your account";
+      const text = kind === "replaced" ? `While you were away, ${list} signed in and replaced this device. If it wasn’t you, log out of all devices and change your password.` : kind === "kicked" ? `You signed in here, so these were signed out: ${list}.` : `New sign-in to your account: ${list}. If it wasn’t you, log out of all devices and change your password.`;
+      const title = kind === "replaced" ? "You were signed out by another sign-in" : kind === "kicked" ? "Signed out your other device" : "New sign-in to your account";
       saveSettings({ notices: addNotices(noticesRef.current, [{ id: `sec-${Date.now()}`, kind: "security", icon: "shield", title, text, at: Date.now(), read: false, go: "settings" }]) });
       ctx.toast(title);
     };

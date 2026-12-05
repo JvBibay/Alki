@@ -8,7 +8,7 @@ import { ConnectionProvider } from "./Connection";
 import { clearSessionMeta, ensureSessionMeta, getOwner, hasStoredLogin, loginRequired, sessionExpired, setOwner, storedUserId, touchSession } from "@/lib/session";
 import { wipeLocalData } from "@/lib/store";
 import { clearPassphrase } from "@/lib/sync";
-import { announce, forgetDeviceSeen, removeAllDevices, useDeviceHeartbeat, type LoginDevice } from "@/lib/devices";
+import { announce, forgetDeviceSeen, whoReplacedMe, removeAllDevices, useDeviceHeartbeat, type LoginDevice } from "@/lib/devices";
 import { applyThemeNow, themeFromMetadata } from "@/lib/themeSync";
 import { RECOVERY_FLAG, RESET_DONE_FLAG } from "./Account";
 import AuthScreen from "./AuthScreen";
@@ -154,9 +154,14 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [newDevs, setNewDevs] = useState<LoginDevice[]>([]);
   useDeviceHeartbeat(
     required && gate === "in",
-    () => {
+    async () => {
+      const who = await whoReplacedMe();
       clearSessionMeta();
-      setNotice("This account signed in on another device (or removed this one), so you were signed out here. Please sign in again.");
+      setNotice(
+        who
+          ? `You were signed out because this account signed in on ${who}. If that wasn’t you, sign in again and change your password.`
+          : "This account signed in on another device (or removed this one), so you were signed out here. Please sign in again.",
+      );
       void getSupabase()?.auth.signOut();
     },
     (d) => {
