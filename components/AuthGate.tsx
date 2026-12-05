@@ -174,7 +174,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   // Inactivity: a warning with a countdown, then a sign-out. The data stays on this device.
   const { secondsLeft, stay } = useIdleSignOut(required && gate === "in", async () => {
     try {
-      await removeDevice(deviceId());
+      await Promise.race([removeDevice(deviceId()), new Promise((r) => setTimeout(r, 2500))]);
     } catch {
       /* the list is a convenience; never block signing out */
     }

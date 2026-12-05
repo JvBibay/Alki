@@ -1,6 +1,7 @@
 "use client";
 
-import { type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { cloudMask, grainTile } from "@/lib/skyTextures";
 import { bodyArc, hourOf, lightLevel, mixRgb, moonPhase, rgbCss, skyGradient, skyRgb, useClock } from "@/lib/daylight";
 
 /**
@@ -8,6 +9,7 @@ import { bodyArc, hourOf, lightLevel, mixRgb, moonPhase, rgbCss, skyGradient, sk
  * blooms instead of being a flat disc, clouds made from noise and lit by the color of the sky, a night sky with
  * twinkling stars and a moon that has craters and today's real phase, and hills that fade into the haze with
  * distance. Everything follows the phone's clock (lib/daylight.ts). Nothing is downloaded: it is all drawn here.
+ * The clouds and the grain are pictures drawn once (lib/skyTextures.ts), not live filters, so it stays light on cheap phones.
  */
 
 /** Small seeded random numbers, so the stars are in the same place on every render. */
@@ -98,38 +100,51 @@ function Sun({ uid, high }: { uid: string; high: number }) {
           <stop offset=".6" stopColor={rgbCss(color)} stopOpacity=".4" />
           <stop offset="1" stopColor={rgbCss(color)} stopOpacity="0" />
         </radialGradient>
-        <filter id={`${uid}sf`}>
-          <feGaussianBlur stdDeviation="1" />
-        </filter>
       </defs>
       <circle r={110} fill={`url(#${uid}sb)`} />
       <circle r={44 + low * 16} fill={`url(#${uid}sh)`} />
-      <circle r={core + 3} fill="#ffffff" filter={`url(#${uid}sf)`} />
+      <circle r={core + 3} fill="#ffffff" />
     </g>
   );
 }
 
-/** Cloud cover made from noise. A slightly lower, darker copy underneath gives each cloud a shaded belly. */
-function Clouds({ uid, lit, shade, live, opacity }: { uid: string; lit: [number, number, number]; shade: [number, number, number]; live: boolean; opacity: number }) {
-  const layer = (id: string, c: [number, number, number], dy: number) => (
-    <svg width="100%" height="100%" style={{ ...abs, top: dy, height: "100%" }} preserveAspectRatio="none" aria-hidden="true">
-      <filter id={`${uid}${id}`} x="0" y="0" width="100%" height="100%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.005 0.02" numOctaves="5" seed="4" result="n" />
-        <feColorMatrix in="n" type="matrix" values={`0 0 0 0 ${c[0] / 255}  0 0 0 0 ${c[1] / 255}  0 0 0 0 ${c[2] / 255}  4.2 0 0 0 -2.15`} />
-        <feGaussianBlur stdDeviation="1.1" />
-      </filter>
-      <rect width="100%" height="100%" filter={`url(#${uid}${id})`} />
-    </svg>
-  );
+/** Cloud cover: one pre-drawn cloud picture used as a mask and tinted with a color. A slightly lower, darker copy underneath gives each cloud a shaded belly. */
+function Clouds({ lit, shade, live, opacity }: { lit: [number, number, number]; shade: [number, number, number]; live: boolean; opacity: number }) {
+  const [mask, setMask] = useState<string | null>(null);
+  // Drawn once after the first paint, so opening the app is never held up by it.
+  useEffect(() => {
+    const t = window.setTimeout(() => setMask(cloudMask()), 0);
+    return () => window.clearTimeout(t);
+  }, []);
+  if (!mask) return null;
+  const layer = (c: [number, number, number], dy: number): CSSProperties => ({
+    position: "absolute",
+    inset: 0,
+    top: dy,
+    backgroundColor: rgbCss(c),
+    WebkitMaskImage: `url(${mask})`,
+    maskImage: `url(${mask})`,
+    WebkitMaskSize: "100% 100%",
+    maskSize: "100% 100%",
+    WebkitMaskRepeat: "no-repeat",
+    maskRepeat: "no-repeat",
+  });
   return (
-    <div
-      className={live ? "ls-drift" : undefined}
-      style={{ position: "absolute", top: 0, bottom: "34%", left: "-8%", right: "-8%", pointerEvents: "none", opacity, WebkitMaskImage: "linear-gradient(to bottom, transparent 0, #000 22%, #000 62%, transparent 100%)", maskImage: "linear-gradient(to bottom, transparent 0, #000 22%, #000 62%, transparent 100%)" }}
-    >
-      {layer("cs", shade, 3)}
-      {layer("cl", lit, 0)}
+    <div className={live ? "ls-drift" : undefined} style={{ position: "absolute", top: 0, bottom: "34%", left: "-8%", right: "-8%", pointerEvents: "none", opacity }} aria-hidden="true">
+      <div style={layer(shade, 3)} />
+      <div style={layer(lit, 0)} />
     </div>
   );
+}
+
+function Grain() {
+  const [tile, setTile] = useState<string | null>(null);
+  useEffect(() => {
+    const t = window.setTimeout(() => setTile(grainTile()), 0);
+    return () => window.clearTimeout(t);
+  }, []);
+  if (!tile) return null;
+  return <div style={{ ...abs, top: 0, bottom: 0, opacity: 0.03, backgroundImage: `url(${tile})`, backgroundSize: "96px 96px" }} aria-hidden="true" />;
 }
 
 export default function LiveSky({ uid, live }: { uid: string; live: boolean }) {
@@ -175,7 +190,7 @@ export default function LiveSky({ uid, live }: { uid: string; live: boolean }) {
           ))}
         </svg>
       )}
-      <Clouds uid={uid} lit={litCloud} shade={shadeCloud} live={live} opacity={0.3 + 0.7 * light} />
+      <Clouds lit={litCloud} shade={shadeCloud} live={live} opacity={0.3 + 0.7 * light} />
       {/* drawn over the clouds: the sun is brighter than they are, and shines through them */}
       <svg className="bs-feat side-r moves" style={bodyStyle} width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         {sunUp ? <Sun uid={uid} high={high} /> : <Moon uid={uid} now={now} light={light} />}
@@ -191,13 +206,7 @@ export default function LiveSky({ uid, live }: { uid: string; live: boolean }) {
         <path d="M0 100V84C50 74 90 82 140 77C190 72 230 82 280 78C330 74 370 80 400 77V100Z" fill={near} />
       </svg>
       {/* a little film grain keeps the gradients from looking flat and digital */}
-      <svg width="100%" height="100%" style={{ ...abs, top: 0, bottom: 0, opacity: 0.07, mixBlendMode: "overlay" }} aria-hidden="true">
-        <filter id={`${uid}gr`} x="0" y="0" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="9" />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-        <rect width="100%" height="100%" filter={`url(#${uid}gr)`} />
-      </svg>
+      <Grain />
     </>
   );
 }
