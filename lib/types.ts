@@ -267,7 +267,7 @@ export interface Settings {
   /** Whether Alki bobs, blinks and waves. */
   alkiMotion: boolean;
   /** Daily background reminders (Android). */
-  reminders?: { enabled: boolean; names: boolean; logNudge: boolean; /** Days ahead to start warning about a credit card payment (default 3). */ cardLead?: number };
+  reminders?: { enabled: boolean; names: boolean; logNudge: boolean; /** Warn on the phone when a budget is nearly or fully used (default on). Only counts are used, never names or amounts. */ budgetNudge?: boolean; /** Days ahead to start warning about a credit card payment (default 3). */ cardLead?: number };
   /** Badge ids already announced (toast + Notifications list), so each one is announced once. Missing: nothing announced yet. */
   badgesSeen?: string[];
   /** Ids of the payment, budget and balance alerts already announced in Notifications (lib/alerts.ts). */
