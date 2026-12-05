@@ -320,7 +320,7 @@ function App() {
       const list = names.join("; ");
       const text = kind === "kicked" ? `You signed in here, so these were signed out: ${list}.` : `New sign-in to your account: ${list}. If it wasn’t you, log out of all devices and change your password.`;
       const title = kind === "kicked" ? "Signed out your other device" : "New sign-in to your account";
-      saveSettings({ notices: addNotices(noticesRef.current, [{ id: `sec-${Date.now()}`, kind: "security", icon: "shield", title, text, at: Date.now(), read: false }]) });
+      saveSettings({ notices: addNotices(noticesRef.current, [{ id: `sec-${Date.now()}`, kind: "security", icon: "shield", title, text, at: Date.now(), read: false, go: "settings" }]) });
       ctx.toast(title);
     };
     window.addEventListener("kwenta-device-event", on);
