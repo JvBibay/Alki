@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, memo, useContext, useId, type ReactNode } from "react";
-import { bodyArc, hourOf, phaseOf, skyGradient, useClock } from "@/lib/daylight";
+import LiveSky from "./LiveSky";
 
 /**
  * Alki's scene stretched across a whole header band, as a landscape.
@@ -660,60 +660,9 @@ function Layers({ id, uid }: { id: string; uid: string }) {
   }
 }
 
-/**
- * The live sky behind Alki: sunrise, morning, midday, afternoon, sunset, dusk and night, from the phone's clock
- * (see lib/daylight.ts). The sky colors blend smoothly, the sun climbs and sets, the moon crosses the night, and it
- * all updates by itself while the app is open.
- */
+/** The live sky behind Alki (see components/LiveSky.tsx): drawn to look like a real sky, following the phone's clock. */
 function TodayScene({ uid }: { uid: string }) {
-  const now = useClock();
-  const hour = hourOf(now);
-  const phase = phaseOf(now);
-  const { body, x, high } = bodyArc(hour);
-  const stars = phase === "night" || phase === "dusk";
-  const warm = body === "sun" && (phase === "dawn" || phase === "golden" || high < 0.22);
-  const cloud = { dawn: "#ffd5cc", morning: "#ffffff", noon: "#ffffff", afternoon: "#fff4e0", golden: "#ffd2b0", dusk: "#8a6ab0", night: "#34437a" }[phase];
-  const hill = { dawn: ["#6a4a7e", "#4a3466"], morning: ["#6fd47f", "#3f9f52"], noon: ["#5fcf6f", "#3f9f52"], afternoon: ["#58c068", "#3a8f4c"], golden: ["#7a3f6a", "#4e2a58"], dusk: ["#2a1f5e", "#170f3a"], night: ["#14245e", "#0a1440"] }[phase];
-  // Wide screens: it travels across the sky. Phones: it stays in the gap in the header and only rises and sets.
-  const left = `${Math.round(12 + x * 64)}%`;
-  const top = `${Math.round(8 + (1 - high) * 34)}%`;
-  const mt = `${Math.round((1 - high) * 16)}px`;
-  return (
-    <>
-      <div className="bs-sky" style={{ background: skyGradient(hour), transition: "background 2s ease" }} />
-      {stars && <Stars uid={uid} />}
-      {body === "moon" ? (
-        <Feature name="moon" left={left} top={top} m={["44%", mt]} side="r" w={64} h={64}>
-          <defs>
-            <Rg id={`${uid}tm`} stops={[["0", "#fff6d0", 0.4], ["1", "#fff6d0", 0]]} />
-          </defs>
-          <circle cx="32" cy="32" r="31" fill={`url(#${uid}tm)`} />
-          <circle cx="32" cy="32" r="13" fill="#fff6d8" />
-          <circle cx="28" cy="29" r="2.6" fill="#e6d9a8" opacity=".6" />
-          <circle cx="36" cy="36" r="2" fill="#e6d9a8" opacity=".5" />
-        </Feature>
-      ) : (
-        <Feature name="sun" left={left} top={top} m={["46%", mt]} side="r" w={90} h={90}>
-          <defs>
-            <Rg id={`${uid}ts`} stops={warm ? [["0", "#fff3c4", 1], ["0.3", "#ffb15a", 0.75], ["1", "#ff8a4c", 0]] : [["0", "#fffbe0", 1], ["0.3", "#fff0a0", 0.7], ["1", "#fff0a0", 0]]} />
-          </defs>
-          <circle cx="45" cy="45" r="44" fill={`url(#${uid}ts)`} />
-          <circle cx="45" cy="45" r={warm ? 17 : 15} fill={warm ? "#fff0c0" : "#fffbe6"} />
-        </Feature>
-      )}
-      <Strip uid={uid} name="tclouds" w={340} h={90} pos="top" opacity={phase === "night" ? 0.45 : 0.9} drift={{ x: 340, y: 0, dur: 120 }}>
-        {[[50, 40, 20], [72, 34, 24], [96, 42, 18], [220, 56, 18], [244, 50, 22], [268, 58, 16]].map(([cx, cy, r], i) => (
-          <circle key={i} cx={cx} cy={cy} r={r} fill={cloud} opacity=".85" />
-        ))}
-      </Strip>
-      <Strip uid={uid} name="thills" w={400} h={80} pos="bottom">
-        <defs>
-          <Lg id={`${uid}th1`} stops={[["0", hill[0]], ["1", hill[1]]]} />
-        </defs>
-        <path d="M0 80V48c40-22 80-26 120-8s80 18 120-4 100-20 160 6V80z" fill={`url(#${uid}th1)`} />
-      </Strip>
-    </>
-  );
+  return <LiveSky uid={uid} live={useContext(Live)} />;
 }
 
 export const hasBandScene = (id?: string) => !!id && id in SKY;
