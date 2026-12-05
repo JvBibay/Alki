@@ -32,7 +32,7 @@ import Feedback from "./Feedback";
 import { flushFeedback } from "@/lib/feedback";
 import { unreadCount } from "@/lib/notices";
 
-export default function Settings({ ctx }: { ctx: Ctx }) {
+export default function Settings({ ctx, start }: { ctx: Ctx; start?: "account" | "plans" }) {
   const { k, toast, close } = ctx;
   const { state } = k;
   const s = state.settings;
@@ -42,7 +42,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
   const [pinMode, setPinMode] = useState<"set" | "change" | "off" | null>(null);
   const [backupOpen, setBackupOpen] = useState<"backup" | "transfer" | null>(null);
   const [cloudOpen, setCloudOpen] = useState(false);
-  const [planOpen, setPlanOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState(start === "plans");
   const [installOpen, setInstallOpen] = useState(false);
   const [otherOpen, setOtherOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -51,6 +51,7 @@ export default function Settings({ ctx }: { ctx: Ctx }) {
   const [payAccount, setPayAccount] = useState<BankAccount | null>(null);
   const accountEmail = useAccountEmail();
   const [accountOpen, setAccountOpen] = useState(() => {
+    if (start === "account") return true;
     try {
       return sessionStorage.getItem(RECOVERY_FLAG) === "1"; // arrived from a password-reset link
     } catch {

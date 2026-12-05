@@ -232,7 +232,7 @@ export interface Notice {
   at: number;
   read: boolean;
   /** Where tapping it goes. Missing means the badge list for badges and nothing for the rest. */
-  go?: "budgets" | "upcoming" | "wallet" | "settings" | "streak";
+  go?: "budgets" | "upcoming" | "wallet" | "account" | "plans" | "streak";
   /** For badges: the badge's tier, so the list can show its coin. */
   tier?: "bronze" | "silver" | "gold" | "platinum" | "diamond";
 }
