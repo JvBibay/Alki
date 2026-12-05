@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { Ctx } from "@/lib/ui";
+import type { Notice } from "@/lib/types";
 import Sheet from "./Sheet";
 import BadgeCoin from "./BadgeCoin";
 import Icon from "./Icon";
@@ -31,6 +32,16 @@ export default function Notifications({ ctx }: { ctx: Ctx }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.length]);
 
+  /** Opens the place a notice is about. */
+  function go(n: Notice) {
+    const to = n.go ?? (n.kind === "badge" ? "streak" : null);
+    if (to === "budgets") ctx.goTab("plan", "budgets");
+    else if (to === "upcoming") ctx.goTab("plan", "upcoming");
+    else if (to === "wallet") ctx.goTab("wallet");
+    else if (to === "settings") ctx.open({ kind: "settings" });
+    else if (to === "streak") ctx.open({ kind: "streak" });
+  }
+
   return (
     <Sheet title="Notifications" onClose={close}>
       {list.length === 0 ? (
@@ -43,7 +54,7 @@ export default function Notifications({ ctx }: { ctx: Ctx }) {
         <>
           <div className="card">
             {list.map((n) => (
-              <div key={n.id} className={`row noticerow${wasUnread.current.has(n.id) ? " unread" : ""}`}>
+              <button key={n.id} className={`row rowbtn noticerow${wasUnread.current.has(n.id) ? " unread" : ""}`} onClick={() => go(n)}>
                 <span className="bico">
                   {n.kind === "security" ? <Icon name="shield" size={30} /> : n.kind === "alert" ? <span style={{ fontSize: 28 }}><Emoji e={n.icon} /></span> : <BadgeCoin icon={n.icon} tier={n.tier ?? "bronze"} size={44} />}
                 </span>
@@ -52,7 +63,7 @@ export default function Notifications({ ctx }: { ctx: Ctx }) {
                   <div className="s">{n.text}</div>
                 </div>
                 <span className="s">{when(n.at)}</span>
-              </div>
+              </button>
             ))}
           </div>
           <button className="btn ghost sm" style={{ marginTop: 12 }} onClick={() => updateSettings({ notices: [] })}>

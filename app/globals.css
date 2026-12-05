@@ -2106,3 +2106,7 @@ img, svg, video { max-width: 100%; }
 .calsum small { display: block; font-size: 0.72rem; }
 .payoff { margin-top: 4px; }
 .payoffgoals { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Notification rows are buttons that open what they are about; let long text wrap. */
+.noticerow { text-align: left; width: 100%; }
+.noticerow .main .s { white-space: normal; }
