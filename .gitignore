@@ -20,3 +20,6 @@ android-app/**/*.jks
 e2e-shots/
 test-results/
 playwright-report/
+
+# Built Android app: share via GitHub Releases, not the repo
+*.apk
