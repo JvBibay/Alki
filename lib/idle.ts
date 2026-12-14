@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * Sign out after 3 minutes of inactivity, with a 30 second warning first. "Inactive" means no touch, click, key press or scroll
+ * Sign out after 2 minutes of inactivity, with a 30 second warning first. "Inactive" means no touch, click, key press or scroll
  * while the app is open. The data stays on the device (it is a sign-out, not an erase); the PIN lock is separate.
  * This sits on top of the longer day-based limits in lib/session.ts.
  */
 /** Minutes without activity before the warning. The same for everyone: it is a safety rule, not a preference. */
-export const IDLE_MINUTES = 3;
+export const IDLE_MINUTES = 2;
 /** How long the warning counts down before the sign-out happens. */
 export const IDLE_WARN_SEC = 30;
 
