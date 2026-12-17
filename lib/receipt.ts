@@ -11,6 +11,14 @@ export interface ReceiptGuess {
   cat?: string;
   /** How the total was found, for the "please check" message. */
   how?: "total-line" | "largest";
+  /** Lines that look like "NAME  12.50", in receipt order. Best guess: the person reviews them. */
+  items?: ReceiptItem[];
+}
+
+export interface ReceiptItem {
+  name: string;
+  amount: number;
+  cat: string;
 }
 
 // Money like 1,234.50 / 1 234.50 / 450.00 (OCR often reads commas as dots or spaces).
@@ -82,6 +90,74 @@ function findMerchant(lines: string[]): string | undefined {
   return undefined;
 }
 
+// Prices on item lines: no space as a thousands separator ("Latte 2 160.00" is 2 x 160.00, not 2,160.00).
+const ITEM_MONEY = /(?:₱|php|p)?\s*(\d{1,3}(?:,\d{3})+[.,]\d{2}|\d+[.,]\d{2})(?!\d)/gi;
+
+// Lines that are never a purchased item (totals, tax, payment, discounts, header details).
+const NOT_ITEM = new RegExp(
+  [NOT_TOTAL.source, TOTAL_STRONG.source, TOTAL_WEAK.source, "\\btin\\b|vat\\s*reg|min\\s*#|\\bsn\\b|permit|cashier|terminal|www\\.|\\.com|\\bdate\\b|\\btime\\b|branch|store\\s*#", "discount|disc\\b|promo|coupon|voucher|service\\s*charge|svc\\s*chg|vat|tax|rounding|visa|master\\s*card|gcash|maya|debit|credit|card|ref(erence)?\\s*(no|#)|invoice|or\\s*#|approval|tip\\b|items?\\s*sold|qty"].join("|"),
+  "i",
+);
+
+/**
+ * Finds purchased lines like "EGGS LARGE 12S   112.00" or "2 x Latte  160.00 V".
+ * Reading stops at the first subtotal/total line once at least one item was found,
+ * so payment, change and tax lines at the bottom are not picked up.
+ */
+export function parseItems(lines: string[], fallbackCat: string | undefined, extra: ExtraCategory[] = []): ReceiptItem[] {
+  const items: ReceiptItem[] = [];
+  for (const raw of lines) {
+    if (items.length && (/sub\s*-?\s*total/i.test(raw) || TOTAL_STRONG.test(raw) || /^\W*total\b/i.test(raw))) break;
+    if (NOT_ITEM.test(raw)) continue;
+    const found = [...raw.matchAll(ITEM_MONEY)];
+    const last = found[found.length - 1];
+    if (!last || last.index === undefined) continue;
+    const amount = toNumber(last[1]);
+    // The price must be at the end of the line (a trailing tax flag like "V" or "T" is fine).
+    if (!(amount > 0 && amount < 1_000_000) || !/^\s*[A-Za-z]?\s*$/.test(raw.slice(last.index + last[0].length))) continue;
+    let name = raw.slice(0, last.index);
+    for (const m of found.slice(0, -1)) name = name.replace(m[0], " "); // unit price in "2 x 45.00  90.00"
+    name = name
+      .replace(/^\s*\d{1,3}\s*(?:x|pcs?|@)\s+/i, "") // leading quantity
+      .replace(/\s*(?:x|@)\s*\d*\s*$/i, "") // trailing "x" left from "Latte x2 @"
+      .replace(/[^A-Za-z0-9&'.\-/ ]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const letters = (name.match(/[A-Za-z]/g) ?? []).length;
+    if (letters < 3 || letters < name.length * 0.4) continue;
+    // Drop trailing pack sizes and codes ("28G 10S", "500MG", "12S"): OCR garbles them and they make poor labels.
+    const trimmed = name.replace(/(?:\s+\S*\d\S*)+$/, "").replace(/^\s*\d{4,}\s+/, "").trim();
+    const label = (trimmed.match(/[A-Za-z]/g) ?? []).length >= 3 ? trimmed : name;
+    const pretty = label.length > 3 && label === label.toUpperCase() ? label.toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase()) : name;
+    const guessed = guessCategory(name, extra);
+    items.push({ name: (pretty || label).slice(0, 40), amount, cat: guessed !== "Other" ? guessed : (fallbackCat ?? "Other") });
+    if (items.length >= 60) break;
+  }
+  return items;
+}
+
+/**
+ * Groups ticked items by category, one amount per category. Whatever the receipt total has beyond
+ * the items (tax, service charge, rounding, discounts) goes to the biggest group so the amounts add
+ * up to exactly `total`. Returns null if that can't be done sensibly (e.g. nothing ticked).
+ */
+export function splitByCategory(items: { amount: number; cat: string; name?: string }[], total: number): { cat: string; amount: number; names: string[] }[] | null {
+  const cents = (n: number) => Math.round(n * 100);
+  const groups = new Map<string, { cat: string; c: number; names: string[] }>();
+  for (const it of items) {
+    const g = groups.get(it.cat) ?? { cat: it.cat, c: 0, names: [] };
+    g.c += cents(it.amount);
+    if (it.name) g.names.push(it.name);
+    groups.set(it.cat, g);
+  }
+  const list = [...groups.values()];
+  if (!list.length || !(total > 0)) return null;
+  const biggest = list.reduce((a, b) => (b.c > a.c ? b : a));
+  biggest.c += cents(total) - list.reduce((s, g) => s + g.c, 0);
+  if (list.some((g) => g.c <= 0)) return null;
+  return list.map((g) => ({ cat: g.cat, amount: g.c / 100, names: g.names }));
+}
+
 export function parseReceipt(text: string, now = Date.now(), extra: ExtraCategory[] = []): ReceiptGuess {
   const lines = text
     .split(/\r?\n/)
@@ -118,5 +194,7 @@ export function parseReceipt(text: string, now = Date.now(), extra: ExtraCategor
   const known = MERCHANTS.find(([re]) => re.test(hay));
   const guessed = guessCategory(hay, extra);
   out.cat = known ? known[1] : guessed !== "Other" ? guessed : undefined;
+  const items = parseItems(lines, out.cat, extra);
+  if (items.length) out.items = items;
   return out;
 }

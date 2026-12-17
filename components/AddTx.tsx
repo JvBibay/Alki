@@ -12,7 +12,7 @@ import MoneyInput from "./MoneyInput";
 import ReceiptPhoto from "./ReceiptPhoto";
 import { compressImage, savePhoto } from "@/lib/photos";
 import { prepareForOcr, readReceiptText } from "@/lib/ocr";
-import { parseReceipt } from "@/lib/receipt";
+import { parseReceipt, splitByCategory } from "@/lib/receipt";
 import Sheet, { Modal } from "./Sheet";
 import Icon from "./Icon";
 import BankLogo from "./BankLogo";
@@ -62,6 +62,10 @@ export default function AddTx({ ctx, initialType = "expense", edit, autoScan, in
   const scanRef = useRef<HTMLInputElement>(null);
   const [scan, setScan] = useState<{ p: number; step: string } | null>(null);
   const [scanned, setScanned] = useState(false);
+  // Lines read from the receipt. Tick the ones to keep, fix a name, price or category, and optionally
+  // save one expense per category instead of a single one.
+  const [items, setItems] = useState<{ name: string; amount: string; cat: string; on: boolean }[]>([]);
+  const [bySplit, setBySplit] = useState(false);
 
   async function scanReceipt(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -79,6 +83,8 @@ export default function AddTx({ ctx, initialType = "expense", edit, autoScan, in
       if (r.cat) setCat(r.cat);
       if (r.date) setDate(toLocalInput(r.date));
       setScanned(true);
+      setItems(r.items && r.items.length >= 2 ? r.items.map((i) => ({ name: i.name, amount: String(i.amount), cat: i.cat, on: true })) : []);
+      setBySplit(false);
       // Bring the picked category chip into view.
       setTimeout(() => document.querySelector(".chips.scroll .chip[aria-pressed='true']")?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" }), 50);
       toast(
@@ -175,7 +181,16 @@ export default function AddTx({ ctx, initialType = "expense", edit, autoScan, in
   const equalMine = equalShares(value, people - 1, true).mine;
   const owedShare = owedMode ? (shareText !== "" ? parseFloat(shareText) || 0 : equalMine) : 0;
   const splitOk = owedMode ? payerName.trim().length > 0 && owedShare > 0 && owedShare <= value : sp.ready;
-  const canSave = value > 0 && (type !== "transfer" || acc !== to) && (!crossCurrency || receivedValue > 0) && (!splitting || splitOk);
+  // "One expense per category": only for a new expense that leaves your account and isn't shared with friends.
+  const itemMode = bySplit && items.length > 0 && type === "expense" && !edit && !track && !split;
+  // Unticked lines aren't yours (or aren't items): their price comes off the receipt total.
+  const droppedTotal = items.filter((i) => !i.on).reduce((s, i) => s + (parseFloat(i.amount) || 0), 0);
+  const itemsTotal = Math.round((value - droppedTotal) * 100) / 100;
+  const itemGroups = useMemo(
+    () => (itemMode ? splitByCategory(items.filter((i) => i.on).map((i) => ({ name: i.name, amount: parseFloat(i.amount) || 0, cat: i.cat })).filter((i) => i.amount > 0), itemsTotal) : null),
+    [itemMode, items, itemsTotal],
+  );
+  const canSave = value > 0 && (type !== "transfer" || acc !== to) && (!crossCurrency || receivedValue > 0) && (!splitting || splitOk) && (!itemMode || !!itemGroups);
 
   function save() {
     if (!canSave) return;
@@ -225,6 +240,15 @@ export default function AddTx({ ctx, initialType = "expense", edit, autoScan, in
       const title = note.trim() || cat;
       const id = k.addSplit({ title, total: value, myShare: sp.myShare, cat, acc, date: when, photo, people: sp.shares.filter((p) => p.share > 0) }, true);
       toast(`Split ${fmtIn(value, cur)} · your share ${fmt(sp.myShare)} · ${sp.names.length} owe you ${fmt(sp.friendsTotal)}`, () => k.undoSplit(id));
+      close();
+      return;
+    }
+    if (itemMode && itemGroups) {
+      const store = note.trim();
+      const made = itemGroups.map((g) =>
+        k.addTx({ type: "expense", amount: g.amount, cat: g.cat, note: (store ? `${store} · ` : "") + (g.names.join(", ").slice(0, 60) || g.cat), acc, photo, date: when }),
+      );
+      toast(`Saved ${fmtIn(itemsTotal, cur)} as ${made.length} expense${made.length === 1 ? "" : "s"} · ${itemGroups.map((g) => g.cat).join(", ")}`, () => made.forEach((t) => k.removeTx(t.id)));
       close();
       return;
     }
@@ -343,6 +367,38 @@ export default function AddTx({ ctx, initialType = "expense", edit, autoScan, in
         <ReceiptPhoto id={photo} keyB64={state.photoKey} onRemove={() => setPhoto(undefined)} />
       ) : null}
       {scanned && !scan && <p className="hint editnote"><Emoji e="✅" /> Filled in from the receipt. Check the amount, store, category and date, then save.</p>}
+      {items.length > 0 && type === "expense" && !edit && (
+        <details className="rcptitems" open>
+          <summary>
+            Items on the receipt ({items.filter((i) => i.on).length} of {items.length})
+          </summary>
+          <p className="hint">Untick lines that aren’t items, and fix any name, price or category the scan got wrong.</p>
+          {items.map((it, n) => (
+            <div key={n} className={`rcptitem${it.on ? "" : " off"}`}>
+              <input type="checkbox" checked={it.on} onChange={(e) => setItems((l) => l.map((x, j) => (j === n ? { ...x, on: e.target.checked } : x)))} aria-label={`Include ${it.name}`} />
+              <input className="rname" value={it.name} onChange={(e) => setItems((l) => l.map((x, j) => (j === n ? { ...x, name: e.target.value } : x)))} aria-label="Item name" />
+              <input className="rprice num" inputMode="decimal" value={it.amount} onChange={(e) => setItems((l) => l.map((x, j) => (j === n ? { ...x, amount: e.target.value.replace(/[^0-9.]/g, "") } : x)))} aria-label={`Price of ${it.name}`} />
+              <select className="chip" value={it.cat} onChange={(e) => setItems((l) => l.map((x, j) => (j === n ? { ...x, cat: e.target.value } : x)))} aria-label={`Category of ${it.name}`}>
+                {(catNames().includes(it.cat) ? catNames() : [it.cat, ...catNames()]).map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+          <label className="check" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={bySplit} disabled={track || split} onChange={(e) => setBySplit(e.target.checked)} />
+            <span>Save as separate expenses, one per category{split || track ? " (not with split or record-only)" : ""}</span>
+          </label>
+          {itemMode && itemGroups && (
+            <p className="hint">
+              {itemGroups.map((g) => `${g.cat} ${fmtIn(g.amount, cur)}`).join(" · ")}. {droppedTotal > 0 ? `Saves ${fmtIn(itemsTotal, cur)}: the receipt’s ${fmtIn(value, cur)} minus the ${fmtIn(droppedTotal, cur)} you unticked. ` : ""}Tax, service charge or rounding is added to the biggest one so it adds up to {fmtIn(itemsTotal, cur)}.
+            </p>
+          )}
+          {itemMode && !itemGroups && <p className="warnt">These items don’t fit the total of {fmtIn(itemsTotal, cur)}. Tick the right lines, or fix the total or prices.</p>}
+        </details>
+      )}
       <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => void attachPhoto(e)} />
       <input ref={scanRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void scanReceipt(e)} />
 
