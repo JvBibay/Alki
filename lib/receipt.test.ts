@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseReceipt, splitByCategory } from "./receipt";
+import { parseReceipt, receiptReadWell, receiptScore, splitByCategory } from "./receipt";
 
 const NOW = new Date(2026, 10, 18, 15).getTime();
 
@@ -108,4 +108,58 @@ test("splitByCategory: refuses when nothing is ticked or the numbers can't work"
 test("items: pack sizes and codes are dropped from names", () => {
   const r = parseReceipt("Store\nNESCAFE 3IN1 28G 10S   89.50\nVITAMINS C 500MG   45.00\nEGGS LARGE 128   112.00\n4800016 SPAM CLASSIC   99.00\nTOTAL 345.50", NOW);
   assert.deepEqual(r.items?.map((i) => i.name), ["Nescafe", "Vitamins C", "Eggs Large", "Spam Classic"]);
+});
+
+test("prices the reader split with a space are mended", () => {
+  const r = parseReceipt("Store\nVITAMINS C 500MG 1 00s          245, 00\nCOCA COLA 1.5L                   68. 00\nTOTAL                   313. 00", NOW);
+  assert.equal(r.amount, 313);
+  assert.deepEqual(r.items?.map((i) => i.amount), [245, 68]);
+});
+
+// Real reader output from a photographed dot-matrix receipt (digits and letters are misread in places).
+const COCONUT = `COCONUT House       B
+BY: COCOHAUS CIRCLE CB.
+- Buezon City Circle Elliptical
+Road Malaya fueron City
+BIR Accre. Noli 048-005037570-000071
+TIN: G07-710-784-000VaT      :
+SERIAL HO. FC20111726-049
+HIN: 11025509¢
+FERHIT HO.: 1231-039-117847-000
+Table No: 04          Faye           2
+            DINE IN
+Buco Juice, Glass         2     40.00
+Suman                     i     £3.00
+Coco Dkoy                1     85.00
+Fancit Buco Res           i    105.00
+Latins per order          1     93.00
+Organic Rice. 2 . 40.00  .
+Total Sty                             g
+Gross Amount                     433.00
+Yatable Amount          383.92
+VAT-Exemet Sales    )     0.00
+VAT Zero- Rate Sale       0.00
+12% VAT                465.08
+Bill Amount             430.00
+Cash                   500.00
+Chanse         0.00
+THANK YOU! COME AGAIN!
+This serves as an Officis] Receipt
+05/18/2012 19:49:36 0.R. Not 0000001103
+Term:       001    Trans No 0000001132
+Cashier: JOVELYNE   Bill No: 001324`;
+
+test("real dot-matrix receipt: Bill Amount is the total, qty column and stray dots don't break items", () => {
+  const r = parseReceipt(COCONUT, new Date(2012, 4, 19).getTime());
+  assert.equal(r.amount, 430);
+  assert.equal(r.items?.length, 6);
+  assert.deepEqual(r.items?.map((i) => i.name), ["Buco Juice Glass", "Suman", "Coco Dkoy", "Fancit Buco Res", "Latins per order", "Organic Rice"]);
+  assert.deepEqual(r.items?.map((i) => i.amount), [40, 3, 85, 105, 93, 40]);
+});
+
+test("receiptReadWell: only when the items add up to the total", () => {
+  assert.equal(receiptReadWell(COCONUT), false); // two prices misread, so the items don't add up
+  assert.equal(receiptReadWell("Store\nCoffee 160.00\nCake 95.00\nTOTAL 255.00"), true);
+  assert.equal(receiptReadWell("Store\nCoffee 160.00\nCake 95.00\nTOTAL 300.00"), false);
+  assert.ok(receiptScore("Store\nCoffee 160.00\nCake 95.00\nTOTAL 255.00") > receiptScore("Store\nCoffee 160.00\nCake 95.00\nTOTAL 300.00"));
 });

@@ -114,7 +114,7 @@ export function parseItems(lines: string[], fallbackCat: string | undefined, ext
     if (!last || last.index === undefined) continue;
     const amount = toNumber(last[1]);
     // The price must be at the end of the line (a trailing tax flag like "V" or "T" is fine).
-    if (!(amount > 0 && amount < 1_000_000) || !/^\s*[A-Za-z]?\s*$/.test(raw.slice(last.index + last[0].length))) continue;
+    if (!(amount > 0 && amount < 1_000_000) || !/^[\s.,:;|'"~_-]*[A-Za-z]?[\s.,:;|'"~_-]*$/.test(raw.slice(last.index + last[0].length))) continue;
     let name = raw.slice(0, last.index);
     for (const m of found.slice(0, -1)) name = name.replace(m[0], " "); // unit price in "2 x 45.00  90.00"
     name = name
@@ -126,9 +126,11 @@ export function parseItems(lines: string[], fallbackCat: string | undefined, ext
     const letters = (name.match(/[A-Za-z]/g) ?? []).length;
     if (letters < 3 || letters < name.length * 0.4) continue;
     // Drop trailing pack sizes and codes ("28G 10S", "500MG", "12S"): OCR garbles them and they make poor labels.
-    const trimmed = name.replace(/(?:\s+\S*\d\S*)+$/, "").replace(/^\s*\d{4,}\s+/, "").trim();
+    // A lone "i", "l" or "|" at the end is a quantity "1" the reader got wrong.
+    const tail = /[\s.,:;|~_-]+$/;
+    const trimmed = name.replace(tail, "").replace(/(?:\s+(?:\S*\d\S*|[iIlL|!]))+$/, "").replace(tail, "").replace(/^\s*\d{4,}\s+/, "").trim();
     const label = (trimmed.match(/[A-Za-z]/g) ?? []).length >= 3 ? trimmed : name;
-    const pretty = label.length > 3 && label === label.toUpperCase() ? label.toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase()) : name;
+    const pretty = label.length > 3 && label === label.toUpperCase() ? label.toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase()) : label;
     const guessed = guessCategory(name, extra);
     items.push({ name: (pretty || label).slice(0, 40), amount, cat: guessed !== "Other" ? guessed : (fallbackCat ?? "Other") });
     if (items.length >= 60) break;
@@ -158,10 +160,28 @@ export function splitByCategory(items: { amount: number; cat: string; name?: str
   return list.map((g) => ({ cat: g.cat, amount: g.c / 100, names: g.names }));
 }
 
+/** Rejoins prices the reader split with a space ("245, 00", "68. 00"). */
+const mendPrices = (l: string) => l.replace(/(\d)[.,]\s{1,2}(\d{2})(?![\d.,])/g, "$1.$2");
+
+/** How well a reading went, to pick the better of two passes: a total line and found items count most. */
+export function receiptScore(text: string): number {
+  const r = parseReceipt(text);
+  return (r.how === "total-line" ? 4 : r.amount ? 1 : 0) + Math.min(r.items?.length ?? 0, 6) + (r.merchant ? 1 : 0) + (itemsAddUp(r) ? 4 : 0);
+}
+
+/** The items add up to the total: strong sign the prices were read right. */
+function itemsAddUp(r: ReceiptGuess): boolean {
+  if (r.how !== "total-line" || r.amount === undefined || !r.items || r.items.length < 2) return false;
+  return Math.abs(r.items.reduce((s, i) => s + i.amount, 0) - r.amount) < 0.01;
+}
+
+/** Good enough that a second, slower pass isn't needed: a total, and items that add up to it. */
+export const receiptReadWell = (text: string): boolean => itemsAddUp(parseReceipt(text));
+
 export function parseReceipt(text: string, now = Date.now(), extra: ExtraCategory[] = []): ReceiptGuess {
   const lines = text
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) => mendPrices(l.trim()))
     .filter(Boolean);
   const out: ReceiptGuess = {};
 

@@ -11,8 +11,8 @@ import { convert, defaultFx, getCurrency, roundIn } from "@/lib/currency";
 import MoneyInput from "./MoneyInput";
 import ReceiptPhoto from "./ReceiptPhoto";
 import { compressImage, savePhoto } from "@/lib/photos";
-import { prepareForOcr, readReceiptText } from "@/lib/ocr";
-import { parseReceipt, splitByCategory } from "@/lib/receipt";
+import { readReceiptSmart } from "@/lib/ocr";
+import { parseReceipt, receiptReadWell, receiptScore, splitByCategory } from "@/lib/receipt";
 import Sheet, { Modal } from "./Sheet";
 import Icon from "./Icon";
 import BankLogo from "./BankLogo";
@@ -73,9 +73,11 @@ export default function AddTx({ ctx, initialType = "expense", edit, autoScan, in
     if (!file) return;
     setScan({ p: 0, step: "Getting ready" });
     try {
-      const [saved, ocrImage] = await Promise.all([compressImage(file).then((b) => savePhoto(b, k.ensurePhotoKey())), prepareForOcr(file)]);
+      const [saved, text] = await Promise.all([
+        compressImage(file).then((b) => savePhoto(b, k.ensurePhotoKey())),
+        readReceiptSmart(file, { score: receiptScore, good: receiptReadWell }, (p, step) => setScan({ p, step })),
+      ]);
       setPhoto(saved);
-      const text = await readReceiptText(ocrImage, (p, step) => setScan({ p, step }));
       const r = parseReceipt(text, Date.now(), state.customCats ?? []);
       if (type === "transfer") setType("expense");
       if (r.amount) setAmount(String(r.amount));
@@ -186,6 +188,7 @@ export default function AddTx({ ctx, initialType = "expense", edit, autoScan, in
   // Unticked lines aren't yours (or aren't items): their price comes off the receipt total.
   const droppedTotal = items.filter((i) => !i.on).reduce((s, i) => s + (parseFloat(i.amount) || 0), 0);
   const itemsTotal = Math.round((value - droppedTotal) * 100) / 100;
+  const itemsSum = Math.round(items.filter((i) => i.on).reduce((s, i) => s + (parseFloat(i.amount) || 0), 0) * 100) / 100;
   const itemGroups = useMemo(
     () => (itemMode ? splitByCategory(items.filter((i) => i.on).map((i) => ({ name: i.name, amount: parseFloat(i.amount) || 0, cat: i.cat })).filter((i) => i.amount > 0), itemsTotal) : null),
     [itemMode, items, itemsTotal],
@@ -391,6 +394,11 @@ export default function AddTx({ ctx, initialType = "expense", edit, autoScan, in
             <input type="checkbox" checked={bySplit} disabled={track || split} onChange={(e) => setBySplit(e.target.checked)} />
             <span>Save as separate expenses, one per category{split || track ? " (not with split or record-only)" : ""}</span>
           </label>
+          {value > 0 && Math.abs(itemsSum - itemsTotal) >= 0.01 && (
+            <p className="hint">
+              Ticked items add up to {fmtIn(itemsSum, cur)}, but the total is {fmtIn(itemsTotal, cur)}. The difference is tax or service charge, or a price the scan misread, so check the prices against your receipt.
+            </p>
+          )}
           {itemMode && itemGroups && (
             <p className="hint">
               {itemGroups.map((g) => `${g.cat} ${fmtIn(g.amount, cur)}`).join(" · ")}. {droppedTotal > 0 ? `Saves ${fmtIn(itemsTotal, cur)}: the receipt’s ${fmtIn(value, cur)} minus the ${fmtIn(droppedTotal, cur)} you unticked. ` : ""}Tax, service charge or rounding is added to the biggest one so it adds up to {fmtIn(itemsTotal, cur)}.
